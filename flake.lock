@@ -534,11 +534,11 @@
     "payments": {
       "flake": false,
       "locked": {
-        "lastModified": 1793898043,
-        "narHash": "sha256-J95k9AqOOTEm3TB9zbUnHb7uNck8nTqJYWL2GsDycX8=",
+        "lastModified": 1796016750,
+        "narHash": "sha256-goQyJrpb7CKgq3rJr7YZ2UGQ6cF6HIQcUwqvoEXBDeE=",
         "owner": "frappe",
         "repo": "payments",
-        "rev": "9e842a473a8f4ec70a9ff06a3e067d10f98d26ed",
+        "rev": "b51f7a9887e1182d114598f0b8ab3ff06150ca0e",
         "type": "github"
       },
       "original": {
