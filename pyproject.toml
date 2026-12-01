@@ -16,7 +16,7 @@ build-backend = "flit_core.buildapi"
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"
 erpnext = ">=16.0.0,<17.0.0"
-payments = ">=0.0.1,<1.0.0"
+payments = ">=16.0.0,<17.0.0"
 
 # These dependencies are only installed when developer mode is enabled
 [tool.bench.dev-dependencies]
@@ -31,6 +31,10 @@ schema = 1
 profile = "github:Avunu/frappe-standards-profile/main"
 frappe-major = 16
 siblings = ["erpnext", "payments"]
+
+# payments is the v16 line (16.x); frappe-nix's known-apps still carry the 0.x range.
+[tool.frappe-nix.known-apps]
+payments = { repo = "frappe/payments", range = ">=16.0.0,<17.0.0" }
 
 [tool.ruff]
 line-length = 110
