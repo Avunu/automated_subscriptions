@@ -70,7 +70,7 @@ Full documentation: [docs.avunu.net/automated-subscriptions/docs/](https://docs.
 | Requires                                       | Version            |
 | ---------------------------------------------- | ------------------ |
 | [erpnext](https://github.com/frappe/erpnext)   | `>=16.0.0,<17.0.0` |
-| [payments](https://github.com/frappe/payments) | `>=0.0.1,<1.0.0`   |
+| [payments](https://github.com/frappe/payments) | `>=16.0.0,<17.0.0` |
 
 <!-- frappe-nix:end compatibility -->
 
