@@ -21,6 +21,6 @@ jobs:
   docs:
     permissions:
       contents: read # checkout
-    uses: Avunu/site-docs/.github/workflows/check-docs.yml@ab33f27b2a6c45c5ecb8fbe202835b13732885e5 # v0.4.1
+    uses: Avunu/site-docs/.github/workflows/check-docs.yml@d3a5f272bccb8342614dc8894731ddd09948fb26 # v0.4.2
     with:
       path: automated-subscriptions
