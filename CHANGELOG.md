@@ -1,5 +1,15 @@
 # Changelog
 
+## [16.1.1](https://github.com/Avunu/automated_subscriptions/compare/v16.1.0...v16.1.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([ccc4a9c](https://github.com/Avunu/automated_subscriptions/commit/ccc4a9c1130ee0f0edf326b73a02cb0c167c4c85))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml from 0.4.1 to 0.4.2 in the actions group ([#95](https://github.com/Avunu/automated_subscriptions/issues/95)) ([ccc4a9c](https://github.com/Avunu/automated_subscriptions/commit/ccc4a9c1130ee0f0edf326b73a02cb0c167c4c85))
+* **deps:** correct the payments range, pin frappe-nix v2.10.0, update react-router ([#91](https://github.com/Avunu/automated_subscriptions/issues/91)) ([b87d538](https://github.com/Avunu/automated_subscriptions/commit/b87d53854ddbc31d7234b6aaf1215bf0c2b0887f))
+* **deps:** update cross-spawn, zod and follow-redirects in the banking lock ([#93](https://github.com/Avunu/automated_subscriptions/issues/93)) ([e0c4497](https://github.com/Avunu/automated_subscriptions/commit/e0c449734fb00cc1f3c1c0ccaf1f723fd4c50043))
+
 ## [16.1.0](https://github.com/Avunu/automated_subscriptions/compare/v16.0.0...v16.1.0) (2026-11-23)
 
 
