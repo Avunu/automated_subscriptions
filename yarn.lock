@@ -311,10 +311,10 @@
   resolved "https://registry.yarnpkg.com/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz#cf3b7b0d6ce5635daca4c8e01c189cdcde47ec3c"
   integrity sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==
 
-frappe-types@^16.7.2:
-  version "16.7.2"
-  resolved "https://registry.yarnpkg.com/frappe-types/-/frappe-types-16.7.2.tgz#64eb03462ff6066d77ec135cf8e668e4f0176a25"
-  integrity sha512-VI7t1zbArU4k7sGWweRb1Js43soLTWqJK29rI4M2ARULlzk83S+ULXTtz2Le6IImuCoUVNeUqZ61Jbm/RcpaCQ==
+frappe-types@^16.8.0:
+  version "16.8.0"
+  resolved "https://registry.yarnpkg.com/frappe-types/-/frappe-types-16.8.0.tgz#cb4626439b97dd3be1648724faa1b01ac94fe728"
+  integrity sha512-jmvbmCSehMTNirbRcWfmacSSVXd682tpWuBb04CMq+zmrVaRtXJXPxcs+MbCfP9KGmWlN2YYkgGo0diD0m+Kng==
   dependencies:
     "@types/jquery" "^3.5"
 
