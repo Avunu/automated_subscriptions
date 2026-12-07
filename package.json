@@ -17,7 +17,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.11",
-		"frappe-types": "^16.7.2",
+		"frappe-types": "^16.8.0",
 		"oxfmt": "^0.81.0",
 		"oxlint": "^1.96.0",
 		"typescript": "^7.0.2"
