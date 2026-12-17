@@ -21,12 +21,13 @@ jobs:
       pull-requests: write
       actions: write
       checks: read
-    uses: Avunu/frappe-nix/.github/workflows/app-deps.yml@36694404ea8306c0966aeddc7bb838d420ef8008 # v2.10.0
+    uses: Avunu/frappe-nix/.github/workflows/app-deps.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
     with:
       app: automated_subscriptions
       integration-branch: develop
       runs-on: '["self-hosted","nixos"]'
       nix-cache: ${{ vars.FRAPPE_NIX_CACHE || '' }}
+      nix-cache-key: ${{ vars.FRAPPE_NIX_CACHE_KEY || '' }}
       auto-merge: true
       auto-merge-policy: all
       update-branches: true
@@ -35,6 +36,7 @@ jobs:
     secrets:
       NIX_CACHE_TOKEN: ${{ secrets.FRAPPE_NIX_CACHE_TOKEN }}
       NIX_CACHE_READ_TOKEN: ${{ secrets.FRAPPE_NIX_CACHE_READ_TOKEN }}
+      NIX_CACHE_URL: ${{ secrets.FRAPPE_NIX_CACHE_URL }}
       FETCH_TOKEN: ${{ secrets.FRAPPE_NIX_FETCH_TOKEN }}
       APP_ID: ${{ vars.AVUNU_CI_APP_ID || secrets.AVUNU_CI_APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.AVUNU_CI_PRIVATE_KEY }}
