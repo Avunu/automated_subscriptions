@@ -77,3 +77,6 @@ exclude = [".venv/", "node_modules/", ".frappe-nix/", ".dev-dist/", ".devenv/", 
 
 [tool.test_utils.static-analysis]
 whitelist = ["frappe.*", "erpnext.*", "payments.*"]
+
+[tool.frappe-nix.metadata]
+package-manager = "" # app-owned: pnpm is pinned in devEngines.packageManager, which yarn 1 accepts beside the derived yarn.lock
