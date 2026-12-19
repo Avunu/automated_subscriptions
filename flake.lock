@@ -695,11 +695,11 @@
     "standards-profile": {
       "flake": false,
       "locked": {
-        "lastModified": 1793842140,
-        "narHash": "sha256-aHilvsj3cZvqHZ5fQwFUiJvC/R5x+1TfJ9WLaMHf1Qw=",
+        "lastModified": 1797623832,
+        "narHash": "sha256-B1OtK8EPQe0uyIRtKS44re/oqWWNluLmdPkiYXtBhzE=",
         "owner": "Avunu",
         "repo": "frappe-standards-profile",
-        "rev": "dd1a9f01ad3f9430dbbbb8ed88799f81da3e9675",
+        "rev": "aa0b2c0abfa85b1a52e869a4814694db9dd5ae52",
         "type": "github"
       },
       "original": {
