@@ -21,6 +21,8 @@ rules:
         "Avunu/frappe-nix/.github/workflows/app-typecheck.yml": ref-pin
         "Avunu/gitops/.github/workflows/dependabot-auto-merge.yml": ref-pin
         "Avunu/gitops/.github/workflows/dependabot-update-branches.yml": ref-pin
+        "Avunu/nix-devops/.github/workflows/dependabot-auto-merge.yml": ref-pin
+        "Avunu/nix-devops/.github/workflows/dependabot-update-branches.yml": ref-pin
         "Avunu/python-devops-nix/.github/workflows/dependabot-auto-merge.yml": ref-pin
         "Avunu/python-devops-nix/.github/workflows/dependabot-update-branches.yml": ref-pin
   # Every dependabot entry needs a cooldown of at least dependabot.cooldown-days.

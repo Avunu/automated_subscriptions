@@ -87,14 +87,14 @@
         "lastModified": 1797313513,
         "narHash": "sha256-0Z3glgZW6ktMOcq4ryUQjACjpf0DyFHNgm2KA7XoEo0=",
         "owner": "Avunu",
-        "repo": "devops-nix",
+        "repo": "nix-devops",
         "rev": "168872a73903b365356f689b0feb5b6ffa349e94",
         "type": "github"
       },
       "original": {
         "owner": "Avunu",
         "ref": "release",
-        "repo": "devops-nix",
+        "repo": "nix-devops",
         "type": "github"
       }
     },
