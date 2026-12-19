@@ -20,7 +20,7 @@ jobs:
       pull-requests: write
       actions: write
       checks: read
-    uses: Avunu/frappe-nix/.github/workflows/app-release.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
+    uses: Avunu/frappe-nix/.github/workflows/app-release.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
     with:
       app: automated_subscriptions
       integration-branch: develop
