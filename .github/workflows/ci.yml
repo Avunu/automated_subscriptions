@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-lint.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
+    uses: Avunu/frappe-nix/.github/workflows/app-lint.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
     with:
       app: automated_subscriptions
       integration-branch: develop
@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-typecheck.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
+    uses: Avunu/frappe-nix/.github/workflows/app-typecheck.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
     with:
       app: automated_subscriptions
       integration-branch: develop
@@ -46,7 +46,7 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write # app-test's push to a niks3 binary cache (S15); its test job asks for it
-    uses: Avunu/frappe-nix/.github/workflows/app-test.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
+    uses: Avunu/frappe-nix/.github/workflows/app-test.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
     with:
       app: automated_subscriptions
       integration-branch: develop
@@ -64,7 +64,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-marketplace.yml@54269581dfbef52c6b2d95e245ed0d2ea7820566 # v2.11.0
+    uses: Avunu/frappe-nix/.github/workflows/app-marketplace.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
     with:
       app: automated_subscriptions
       integration-branch: develop
