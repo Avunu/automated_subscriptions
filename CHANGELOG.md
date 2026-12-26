@@ -1,5 +1,18 @@
 # Changelog
 
+## [16.1.1](https://github.com/Avunu/automated_subscriptions/compare/v16.1.0...v16.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([37375b3](https://github.com/Avunu/automated_subscriptions/commit/37375b30bcf60bc599ba28af7a72a87a564b09c4))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([ccc4a9c](https://github.com/Avunu/automated_subscriptions/commit/ccc4a9c1130ee0f0edf326b73a02cb0c167c4c85))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml from 0.4.1 to 0.4.2 in the actions group ([#95](https://github.com/Avunu/automated_subscriptions/issues/95)) ([ccc4a9c](https://github.com/Avunu/automated_subscriptions/commit/ccc4a9c1130ee0f0edf326b73a02cb0c167c4c85))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml from 0.4.2 to 0.6.0 in the actions group ([#113](https://github.com/Avunu/automated_subscriptions/issues/113)) ([37375b3](https://github.com/Avunu/automated_subscriptions/commit/37375b30bcf60bc599ba28af7a72a87a564b09c4))
+* **deps:** bump the flake-inputs group across 1 directory with 2 updates ([#116](https://github.com/Avunu/automated_subscriptions/issues/116)) ([ed60ed7](https://github.com/Avunu/automated_subscriptions/commit/ed60ed7b2b4eb6b0844500c69c19efa9f00338e2))
+* **deps:** correct the payments range, pin frappe-nix v2.10.0, update react-router ([#91](https://github.com/Avunu/automated_subscriptions/issues/91)) ([b87d538](https://github.com/Avunu/automated_subscriptions/commit/b87d53854ddbc31d7234b6aaf1215bf0c2b0887f))
+* **deps:** update cross-spawn, zod and follow-redirects in the banking lock ([#93](https://github.com/Avunu/automated_subscriptions/issues/93)) ([e0c4497](https://github.com/Avunu/automated_subscriptions/commit/e0c449734fb00cc1f3c1c0ccaf1f723fd4c50043))
+
 ## [16.1.0](https://github.com/Avunu/automated_subscriptions/compare/v16.0.0...v16.1.0) (2026-11-23)
 
 
