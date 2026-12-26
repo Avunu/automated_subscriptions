@@ -294,6 +294,16 @@ class TestProration(IntegrationTestCase):
 		# add_to_date("2026-11-30", months=1, days=-1); add_to_date(start, months=2, days=-1) would be 12-30
 		self.assert_current_period(sub, "2026-11-30", "2026-12-29")
 
+	def test_items_take_cores_to_date(self):
+		"""Newer ERPNext calls get_items_from_plans(plans, prorate, to_date), older without `to_date`."""
+		sub = create_subscription(start_date="2026-10-01", do_not_save=True)
+		core = "erpnext.accounts.doctype.subscription.subscription.Subscription.get_items_from_plans"
+		for given, passed in ((None, {}), ("2026-10-15", {"to_date": "2026-10-15"})):
+			with self.subTest(to_date=given), patch(core, return_value=[{}]) as m:
+				items = sub.get_items_from_plans(sub.plans, 1, given)
+			m.assert_called_once_with(sub.plans, 1, **passed)
+			self.assertEqual(items[0]["subscription_plan"], MONTH_PLAN)
+
 	# ---- 9 (month ends)
 	@staticmethod
 	def core_month_chain(start, count):

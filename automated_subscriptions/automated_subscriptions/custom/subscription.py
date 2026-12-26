@@ -237,12 +237,17 @@ class AutoSubSubscription(BaseSubscription):
 				item["description"] = description
 		return items
 
-	def get_items_from_plans(self, plans, prorate=0):
+	def get_items_from_plans(self, plans, prorate=0, to_date=None):
 		"""Anchored: day-accurate proration of the plan rate over the anchored term; core's get_prorata_factor
-		is never consulted. Stock: core's items plus the per-line metadata."""
+		is never consulted. Stock: core's items plus the per-line metadata.
+
+		Newer ERPNext passes `to_date`, the end of the deferred service period. The anchored path has the same
+		date in _billing_window."""
 		profile = self._billing_profile()
 		if profile is None:
-			return self._enrich_items(plans, super().get_items_from_plans(plans, prorate))
+			# only when given: an ERPNext that never passes it doesn't take it either
+			window = {"to_date": to_date} if to_date else {}
+			return self._enrich_items(plans, super().get_items_from_plans(plans, prorate, **window))
 		start, end = self._billing_window()
 		settings = get_settings()
 		precision = get_field_precision(frappe.get_meta("Sales Invoice Item").get_field("rate"))
@@ -483,7 +488,7 @@ class AutoSubSubscription(BaseSubscription):
 		if profile is not None:
 			# direct callers (cancel_subscription arrears); a no-op after process() realigned
 			self._realign_current_period()  # stub for periods stored before the anchor was set (docs/anchored-billing.md)
-		# core's get_items_from_plans takes no dates: stash the window create_invoice was given (metadata only on
+		# core's get_items_from_plans takes no from_date: stash the window create_invoice was given (metadata only on
 		# the stock path; the anchored factor and the per-line period read it via _billing_window)
 		self.flags.subscription_billing_window = (
 			from_date or self.current_invoice_start,
