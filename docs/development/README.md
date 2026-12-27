@@ -3,7 +3,7 @@ title: Develop Automated Subscriptions
 description: Set up the frappe-nix dev shell, run the tests and checks, rebuild the demo and screenshots, and see what CI and the release flow do.
 nav_title: Development
 order: 9
-updated: 2026-10-26
+updated: 2026-12-26
 ---
 
 This page is for people changing the app. [How it works](architecture.md) explains the design behind the code. The managed files, checks and release flow that every Avunu app shares are described once in the frappe-nix [app standards documentation](https://docs.avunu.net/frappe-nix/docs/app-standards/); this page covers what is specific to this repository.
@@ -95,11 +95,15 @@ The screenshots are generated: do not edit them by hand.
 
 ## Continuous integration and releases
 
+`develop` follows Frappe's `develop` (17) and makes no releases. `version-16-hotfix` is the Frappe 16 line, and a merged pull request on either branch is [carried to the other](https://docs.avunu.net/frappe-nix/docs/app-standards/ports/).
+
+Send a change to `develop`, unless it only applies to Frappe 16. Fixes, features and documentation are carried over once they merge; dependency and CI changes are not. A breaking change stays on `develop`. Add the `no-port` label before merging to keep a change on one branch.
+
 These workflows are managed by frappe-nix (`frappe-init --sync` writes them); the app standards documentation describes each:
 
-- `ci.yml` runs the checks `ci / lint` (the pre-commit hooks, with prek), `ci / typecheck`, `ci / test` (the tests with coverage) and `ci / marketplace` on every pull request, every push to `develop` and once a day.
+- `ci.yml` runs the checks `ci / lint` (the pre-commit hooks, with prek), `ci / typecheck`, `ci / test` (the tests with coverage) and `ci / marketplace` on every pull request, every push to `develop` or `version-16-hotfix` and once a day.
 - `pr-policy.yml` adds `ci / pr-policy`, which checks a pull request's base, title and conventional commits.
-- `release.yml` runs release-please on `develop` and moves the `version-16` release branch forward.
+- `release.yml` runs release-please on `version-16-hotfix` and moves the `version-16` release branch forward.
 - `nightly.yml` and `deps.yml` run the nightly suites and look after dependency pull requests.
 
 Commit messages follow Conventional Commits (`committed.toml`): `fix:` makes a patch release and `feat:` a minor one.

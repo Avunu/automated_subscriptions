@@ -12,9 +12,8 @@ For license information, please see license.txt-->
 Subscription auto-billing for ERPNext: payment requests, anchors and proration
 
 [![CI](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Avunu/automated_subscriptions)](https://github.com/Avunu/automated_subscriptions/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](license.txt)
-[![Frappe v16](https://img.shields.io/badge/Frappe-v16-blue)](https://github.com/frappe/frappe/tree/version-16)
+[![Frappe v17](https://img.shields.io/badge/Frappe-v17-blue)](https://github.com/frappe/frappe/tree/develop)
 [![Documentation](https://img.shields.io/badge/docs-docs.avunu.net-blue)](https://docs.avunu.net/automated-subscriptions/)
 
 <picture>
@@ -63,14 +62,14 @@ Full documentation: [docs.avunu.net/automated-subscriptions/docs/](https://docs.
 
 ## Compatibility
 
-| Frappe | Branch       |
-| ------ | ------------ |
-| v16    | `version-16` |
+| Frappe | Branch    |
+| ------ | --------- |
+| v17    | `develop` |
 
-| Requires                                       | Version            |
-| ---------------------------------------------- | ------------------ |
-| [erpnext](https://github.com/frappe/erpnext)   | `>=16.0.0,<17.0.0` |
-| [payments](https://github.com/frappe/payments) | `>=16.0.0,<17.0.0` |
+| Requires                                       | Version                |
+| ---------------------------------------------- | ---------------------- |
+| [erpnext](https://github.com/frappe/erpnext)   | `>=17.0.0-dev,<18.0.0` |
+| [payments](https://github.com/frappe/payments) | `>=0.0.1,<1.0.0`       |
 
 <!-- frappe-nix:end compatibility -->
 
@@ -79,14 +78,13 @@ Full documentation: [docs.avunu.net/automated-subscriptions/docs/](https://docs.
 ## Installation
 
 ```bash
-bench get-app https://github.com/Avunu/automated_subscriptions --branch version-16
+bench get-app https://github.com/Avunu/automated_subscriptions --branch develop
 bench --site <site> install-app automated_subscriptions
 ```
 
 <!-- frappe-nix:end installation -->
 
-Until the first release creates the `version-16` branch, install from `develop` instead:
-`bench get-app https://github.com/Avunu/automated_subscriptions --branch develop`.
+`develop` is for Frappe 17, which is not released yet. On Frappe 16, use `--branch version-16`.
 
 The app needs ERPNext and the [Frappe Payments](https://github.com/frappe/payments) app (both are in
 `required_apps`, so install them on the site first) and Python 3.14 or newer. Installation adds the custom fields
@@ -97,7 +95,7 @@ for upgrading and uninstalling.
 ## Configuration
 
 1. To charge subscription invoices automatically, set **Payment Gateway** on each **Subscription Plan** to a
-   **Payment Gateway Account** from Frappe Payments, and make sure the customer has an active mandate. A plan with no
+   **Payment Gateway** from Frappe Payments that has an account for the company, and make sure the customer has an active mandate. A plan with no
    gateway is never charged.
 2. To use the billing engine for a customer, set the fields of the **Subscription Billing** section on the
    **Customer**: **Consolidate Subscription Invoices**, **Subscription Billing Anchor** (Calendar or Anniversary),

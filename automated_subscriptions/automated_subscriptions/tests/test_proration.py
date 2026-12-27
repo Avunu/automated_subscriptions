@@ -40,7 +40,7 @@ DAY31 = "_Test AS Day31 Customer"
 YEAR_PLAN = "_Test AS Year Plan"
 MONTH_PLAN = "_Test Plan Name"  # 900 / Month, Fixed Rate, INR
 CORE_PRORATA = "erpnext.accounts.doctype.subscription.subscription.get_prorata_factor"
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 
 
 # Stock monthly periods for starts on the 28th..31st and in February, pinned to core's arithmetic: core's
@@ -121,7 +121,7 @@ class TestProration(IntegrationTestCase):
 		self.assertEqual(as_date(doc.get(end_field)), as_date(end))
 
 	def assert_current_period(self, sub, start, end):
-		self.assert_period(sub, start, end, "current_invoice_start", "current_invoice_end")
+		self.assert_period(sub, start, end, "next_billing_period_start", "next_billing_period_end")
 
 	# ---- 1
 	def test_stub_period_and_prorated_rate_on_insert(self):
@@ -220,9 +220,9 @@ class TestProration(IntegrationTestCase):
 				days_until_due=15,
 			)
 
-		self.assertEqual(as_date(sub.current_invoice_start), as_date(add_days(trial_end, 1)))
+		self.assertEqual(as_date(sub.next_billing_period_start), as_date(add_days(trial_end, 1)))
 		self.assertEqual(
-			as_date(sub.current_invoice_end),
+			as_date(sub.next_billing_period_end),
 			period_end(Grid(date(2000, 1, 1), "Year"), as_date(add_days(trial_end, 1))),
 		)
 		self.assert_current_period(sub, "2026-05-16", "2026-12-31")
@@ -266,13 +266,13 @@ class TestProration(IntegrationTestCase):
 		with frozen_today(start):
 			sub = create_subscription(
 				start_date=start,
-				generate_invoice_at="End of the current subscription period",
+				generate_invoice_at="Postpaid (bill at period end)",
 				submit_invoice=1,
 			)  # _Test Customer: no anchor
 		self.assertIsNone(sub._billing_profile())
-		self.assertEqual(as_date(sub.current_invoice_end), as_date(end))
+		self.assertEqual(as_date(sub.next_billing_period_end), as_date(end))
 
-		# "End of the current subscription period" only fires at the period end (core can_generate_new_invoice:
+		# "Postpaid (bill at period end)" only fires at the period end (core can_generate_new_invoice:
 		# posting < trigger -> False), so process at the period end with today frozen there
 		original = core_subscription.get_prorata_factor
 		with frozen_today(end), patch(CORE_PRORATA, wraps=original) as m:
@@ -314,7 +314,7 @@ class TestProration(IntegrationTestCase):
 		for _ in range(count):
 			period_end = core_subscription.Subscription.get_current_invoice_end(scratch, period_start)
 			chain.append((as_date(period_start), as_date(period_end)))
-			scratch.current_invoice_start, scratch.current_invoice_end = period_start, period_end
+			scratch.next_billing_period_start, scratch.next_billing_period_end = period_start, period_end
 			period_start = add_days(period_end, 1)
 		return chain
 
@@ -428,7 +428,7 @@ class TestProration(IntegrationTestCase):
 		set_setting("mid_term_billing_mode", "Next Daily Run")
 		today = "2026-09-14"
 		# more than one billing cycle past the first period end (core caps the late fire at
-		# current_invoice_end + one cycle): Month plan 2025-06-30 + 1 month, Year plan 2024-12-31 + 1 year
+		# next_billing_period_end + one cycle): Month plan 2025-06-30 + 1 month, Year plan 2024-12-31 + 1 year
 		with self.assertRaises(BackdatedStartNotSupported):
 			self.anchored_subscription(CALENDAR, MONTH_PLAN, "2025-06-01", today=today)
 		with self.assertRaises(BackdatedStartNotSupported):
@@ -467,7 +467,7 @@ class TestProration(IntegrationTestCase):
 		self.assert_current_period(sub, "2027-01-01", "2027-12-31")
 
 	def test_backdated_start_guard_boundary_is_the_next_daily_run(self):
-		# The daily job posts tomorrow at the earliest; core caps its late fire at current_invoice_end + one
+		# The daily job posts tomorrow at the earliest; core caps its late fire at next_billing_period_end + one
 		# cycle, so an insert on the cap day itself would be re-anchored (stub never billed) by the next run.
 		set_setting("mid_term_billing_mode", "Next Daily Run")
 		# stub 2025-12-15..2025-12-31, cap = 2026-01-30 (the cap is the only limit once
@@ -726,7 +726,7 @@ class TestProration(IntegrationTestCase):
 			self.assertEqual(invoice.grand_total, flt(sum(i.rate * i.qty for i in invoice.items), 2))
 			self.assertEqual(invoice.grand_total, rate)
 
-	# ---- cancellation arrears (core cancel_subscription passes current_invoice_start..cancelation_date)
+	# ---- cancellation arrears (core cancel_subscription passes next_billing_period_start..cancelation_date)
 	def test_cancellation_arrears_is_prorated(self):
 		for party in (CALENDAR, "_Test Customer"):
 			with frozen_today("2026-01-01"):
@@ -734,7 +734,7 @@ class TestProration(IntegrationTestCase):
 					party=party,
 					plans=[{"plan": YEAR_PLAN, "qty": 1}],
 					start_date="2026-01-01",
-					generate_invoice_at="End of the current subscription period",
+					generate_invoice_at="Postpaid (bill at period end)",
 					submit_invoice=1,
 					days_until_due=15,
 				)
@@ -804,7 +804,7 @@ class TestProration(IntegrationTestCase):
 		self.assertFalse(sub._realign_current_period())
 		self.assert_current_period(sub, "2026-10-02", "2026-11-01")
 
-	# ---- review round R7: End-of-period sub anchored after insert; the trigger *is* current_invoice_end
+	# ---- review round R7: End-of-period sub anchored after insert; the trigger *is* next_billing_period_end
 	def test_anchor_switched_end_of_period_sub_bills_stub_on_aligned_end(self):
 		customer = make_anchored_customer("_Test AS Late Anchor EOP Customer", "").name
 		with frozen_today("2026-04-15"):
@@ -812,7 +812,7 @@ class TestProration(IntegrationTestCase):
 				party=customer,
 				plans=[{"plan": YEAR_PLAN, "qty": 1}],
 				start_date="2026-04-15",
-				generate_invoice_at="End of the current subscription period",
+				generate_invoice_at="Postpaid (bill at period end)",
 				submit_invoice=1,
 				days_until_due=15,
 				generate_new_invoices_past_due_date=1,
@@ -859,7 +859,7 @@ class TestProration(IntegrationTestCase):
 				party=customer,
 				plans=[{"plan": MONTH_PLAN, "qty": 1}],
 				start_date="2026-10-02",
-				generate_invoice_at="End of the current subscription period",
+				generate_invoice_at="Postpaid (bill at period end)",
 				submit_invoice=1,
 				days_until_due=15,
 			)

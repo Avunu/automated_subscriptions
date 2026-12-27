@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import frappe
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 from erpnext.accounts.doctype.subscription.subscription import Subscription as BaseSubscription
 from erpnext.accounts.doctype.subscription.test_subscription import (
 	create_parties,
@@ -37,7 +37,7 @@ ITEM = "_Test Non Stock Item"
 MONTH_PLAN = "_Test Plan Name"  # 900 / Month
 QUARTER_PLAN = "_Test Plan Name 4"  # 20000 / 3 Months
 YEAR_PLAN = "_Test AS Year Plan"
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 
 
 def invoices_of(sub_name):
@@ -95,8 +95,8 @@ class TestLookups(IntegrationTestCase):
 			"rate": rate,
 			"subscription": sub.name,
 			"subscription_plan": plan,
-			"subscription_period_start": sub.current_invoice_start,
-			"subscription_period_end": sub.current_invoice_end,
+			"subscription_period_start": sub.next_billing_period_start,
+			"subscription_period_end": sub.next_billing_period_end,
 		}
 
 	def consolidate(self, a, b, plan_b, rate_b, submit=True):
@@ -106,7 +106,7 @@ class TestLookups(IntegrationTestCase):
 		invoice = get_invoice(names[0])
 		self.assertEqual(invoice.docstatus, 0)
 		invoice.append("items", self.line_for(b, plan_b, rate_b))
-		invoice.to_date = max(as_date(invoice.to_date), as_date(b.current_invoice_end))
+		invoice.to_date = max(as_date(invoice.to_date), as_date(b.next_billing_period_end))
 		invoice.save()
 		if submit:
 			invoice.submit()
@@ -178,8 +178,8 @@ class TestLookups(IntegrationTestCase):
 		self.assertEqual([d.name for d in a.invoices], [invoice.name])
 		self.assertTrue(a.is_paid(invoice))
 		self.assertEqual(frappe.db.count("Payment Request", {"reference_name": credit_note.name}), 0)
-		# control: core counts the return itself (header link copied, status Return != Paid)
-		self.assertEqual(BaseSubscription.has_outstanding_invoice(a), 1)
+		# control: core lists the return itself among the invoices (header link copied)
+		self.assertEqual(BaseSubscription.has_outstanding_invoice(a), 0)
 		self.assertIn(credit_note.name, [d["name"] for d in BaseSubscription.invoices.fget(a)])
 		# the line-linked member sees the same
 		self.assertEqual(b.has_outstanding_invoice(), 0)
@@ -197,9 +197,62 @@ class TestLookups(IntegrationTestCase):
 			with frozen_today(self.overdue_day(invoice)):
 				self.assertFalse(sub.current_invoice_is_past_due())
 			self.assertTrue(sub.is_paid(sub.get_current_invoice()))
-		# control: core's rule counts both the original (status != Paid) and the return, and is_paid is False
-		self.assertEqual(BaseSubscription.has_outstanding_invoice(a), 2)
+		# control: core's rule counts the original (status != Paid), and is_paid is False
+		self.assertEqual(BaseSubscription.has_outstanding_invoice(a), 1)
 		self.assertFalse(BaseSubscription.is_paid(invoice))
+
+	# ---- 3b
+	def test_current_invoice_dates_are_the_subscriptions_own_period(self):
+		"""The invoice's header dates span both members; each form shows its own period."""
+		a, b, invoice = self.consolidated_pair()
+		self.assertEqual(as_date(invoice.to_date), as_date(b.next_billing_period_end))
+		for sub, end in ((a, add_to_date(self.today, months=1, days=-1)), (b, b.next_billing_period_end)):
+			sub.set_subscription_status()
+			self.assertEqual(as_date(sub.current_invoice_start), as_date(self.today))
+			self.assertEqual(as_date(sub.current_invoice_end), as_date(end))
+		# control: core finds nothing for the member that is only on a line
+		BaseSubscription._set_current_invoice_dates(b)
+		self.assertIsNone(b.current_invoice_start)
+
+	# ---- 3c
+	def test_refunded_only_when_credits_cover_the_whole_invoice(self):
+		"""Both members of a consolidated invoice get the same answer, and a credit for one of them is not a
+		refund of the invoice."""
+		a, b, invoice = self.consolidated_pair()
+		self.issue_credit_note(invoice)  # the first line only
+		self.assertEqual([sub.is_fully_refunded() for sub in (a, b)], [False, False])
+		invoice.db_set("outstanding_amount", 900)  # what the credit covers
+		self.assertEqual([sub.is_fully_refunded() for sub in (a, b)], [True, True])
+		invoice.db_set("status", "Paid")
+		self.assertEqual([sub.is_fully_refunded() for sub in (a, b)], [False, False])
+
+	# ---- 3d
+	def test_heatmap_shows_the_subscriptions_own_periods(self):
+		a, b, invoice = self.consolidated_pair()
+
+		def billed(sub):
+			return [
+				(as_date(p["period_start"]), as_date(p["period_end"]), p["status"])
+				for p in sub._billing_periods()
+				if p["invoice"] == invoice.name
+			]
+
+		start, a_end = as_date(self.today), as_date(add_to_date(self.today, months=1, days=-1))
+		b_end = as_date(b.next_billing_period_end)
+		self.assertEqual(billed(a), [(start, a_end, "unpaid")])
+		self.assertEqual(billed(b), [(start, b_end, "unpaid")])
+		self.issue_credit_note(invoice)  # credits a's line; its header names a too
+		self.assertEqual(billed(a), [(start, a_end, "refunded")])
+		self.assertEqual(billed(b), [(start, b_end, "unpaid")])
+		self.assertTrue(a.get_billing_heatmap())
+
+	# ---- 3e
+	def test_supplier_subscriptions_keep_cores_rules(self):
+		supplier = self.make_sub(MONTH_PLAN, party_type="Supplier", party="_Test Supplier")
+		self.assertFalse(supplier.is_fully_refunded())
+		supplier._set_current_invoice_dates()
+		self.assertIsNone(supplier.current_invoice_start)
+		self.assertEqual([p["status"] for p in supplier._billing_periods()], ["planned", "planned"])
 
 	# ---- 4
 	def test_line_correct_current_invoice(self):
@@ -211,7 +264,7 @@ class TestLookups(IntegrationTestCase):
 			january = self.consolidate(m, y, YEAR_PLAN, 12000)
 		self.assertEqual(as_date(january.to_date), as_date("2026-12-31"))
 		self.assertEqual(as_date(january.from_date), as_date("2026-01-01"))
-		self.assertEqual(as_date(m.current_invoice_start), as_date("2026-02-01"))
+		self.assertEqual(as_date(m.next_billing_period_start), as_date("2026-02-01"))
 
 		with frozen_today("2026-02-01"):
 			m.process(posting_date="2026-02-01")
@@ -283,9 +336,9 @@ class TestLookups(IntegrationTestCase):
 		)
 		self.assertEqual(sub.has_outstanding_invoice(), 3)
 		self.assertEqual(
-			sub.is_current_invoice_generated(sub.current_invoice_start, sub.current_invoice_end),
+			sub.is_current_invoice_generated(sub.next_billing_period_start, sub.next_billing_period_end),
 			BaseSubscription.is_current_invoice_generated(
-				sub, sub.current_invoice_start, sub.current_invoice_end
+				sub, sub.next_billing_period_start, sub.next_billing_period_end
 			),
 		)
 
@@ -319,7 +372,7 @@ class TestLookups(IntegrationTestCase):
 			self.assertEqual(supplier.has_outstanding_invoice(), 0)
 			self.assertFalse(
 				supplier.is_current_invoice_generated(
-					supplier.current_invoice_start, supplier.current_invoice_end
+					supplier.next_billing_period_start, supplier.next_billing_period_end
 				)
 			)
 		# get_current_invoice: once directly, once through core's is_current_invoice_generated
@@ -332,7 +385,7 @@ class TestLookups(IntegrationTestCase):
 		sub = self.make_sub(MONTH_PLAN, in_import=False)
 		invoice = get_invoice(invoices_of(sub.name)[0])
 		billed = (as_date(self.today), as_date(add_to_date(self.today, months=1, days=-1)))
-		following = (as_date(sub.current_invoice_start), as_date(sub.current_invoice_end))
+		following = (as_date(sub.next_billing_period_start), as_date(sub.next_billing_period_end))
 		self.assertEqual(as_date(invoice.posting_date), billed[0])
 
 		# legacy lines (no period): core's posting-date rule

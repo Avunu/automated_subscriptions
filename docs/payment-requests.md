@@ -10,8 +10,8 @@ When a Sales Invoice that bills a Subscription is submitted, the app raises a Pa
 
 ## Set it up
 
-1. Set up the gateway in Frappe Payments, with a **Payment Gateway Account** for it.
-2. Open each **Subscription Plan** that should be charged automatically and set **Payment Gateway** to that account. A plan without a gateway is never charged.
+1. Set up the gateway in Frappe Payments, with a row in its **Payment Gateway Account** table for each company that bills through it.
+2. Open each **Subscription Plan** that should be charged automatically and set **Payment Gateway** to that gateway. Set **Payment Account** too when the gateway has more than one row for the company; left blank, the row marked as default is used, or else the oldest. A plan without a gateway is never charged.
 3. Make sure the customer has an active mandate, or the equivalent authorisation, with the gateway. For GoCardless that is a **GoCardless Mandate** for the customer that is not disabled.
 
 Nothing else is needed. The next subscription invoice that is submitted, by the daily job or by hand, gets its Payment Request.
@@ -24,7 +24,7 @@ The `on_submit` hook of Sales Invoice makes one when all of these hold:
 - It is not a return (a credit note), and its outstanding amount is greater than zero. Trial invoices with a zero total and invoices paid at submission are skipped.
 - The site's kill switch is not set: see [Stop all automatic charging](configuration.md#stop-all-automatic-charging).
 - The site is not migrating, running a patch, installing an app or importing data.
-- Exactly one payment gateway follows from the plans on the invoice. Plans without a gateway ride along with a plan that has one. When no plan has a gateway, nothing is charged. When two plans name different gateways, the app writes an Error Log titled "Mixed payment gateways on subscription invoice `<INVOICE>`" and leaves the Payment Request to you.
+- Exactly one payment gateway follows from the plans on the invoice. Plans without a gateway ride along with a plan that has one. When no plan has a gateway, nothing is charged. When two plans name different gateways, the app writes an Error Log titled "Mixed payment gateways on subscription invoice `<INVOICE>`" and leaves the Payment Request to you. The same happens, with the title "No payment gateway account for subscription invoice `<INVOICE>`", when the gateway has no matching row for the invoice's company.
 
 The gateway is read from the **Subscription Plan** of each invoice line. For an older invoice whose lines carry no plan, it is read from the plans of the subscription in the invoice header.
 
@@ -40,11 +40,11 @@ A late run still charges. If the daily job runs a day late, or you process an ea
 
 The gateway is called once per Payment Request, when the request is submitted. For a gateway that takes the payment itself, such as GoCardless with an active mandate, that call is the charge. The app holds the e-mail back until the gateway has answered, then:
 
-- **The gateway returned a payment link.** This is a redirect gateway such as Stripe, or GoCardless for a customer without an active mandate. Nothing is charged, and the app e-mails the customer the payment link at the invoice's contact e-mail, with the same message and Communication that ERPNext sends.
+- **The gateway returned a payment link.** This is a redirect gateway such as Stripe, or GoCardless for a customer without an active mandate. Nothing is charged, and the app e-mails the customer the payment link at the invoice's contact e-mail, with the same message and Communication that ERPNext sends. When it cannot be e-mailed, for example because no outgoing Email Account is set up or the address is missing, the invoice is still submitted: the app adds the comment "Payment link not e-mailed: `<REASON>`" and writes an Error Log titled "Subscription payment link not e-mailed: `<PAYMENT_REQUEST>`".
 - **The gateway took the payment.** It recorded the charge as an Integration Request against the Payment Request with the status Authorized or Completed. **Mute Email** is set, and the customer gets no e-mail, because nothing is left for them to do.
 - **The gateway did neither.** ERPNext's check of the gateway gives the same answer when it fails with an error, for example when the gateway cannot be reached, as when the gateway took the payment. GoCardless also gives that answer when its payments API fails or refuses the payment, after it has logged an Integration Request, which it leaves Queued or sets to Failed or Cancelled. When no Integration Request is Authorized or Completed, the app treats the payment as not confirmed. The request stays submitted with the status Requested, not Paid, and **Mute Email** stays off. Nothing is e-mailed, the gateway is not called again, and the app adds the comment "Payment not confirmed: the payment gateway neither confirmed a payment nor returned a payment link. Check the payment in the gateway and the Error Log, then collect the payment manually." and writes an Error Log titled "Subscription payment not confirmed: `<PAYMENT_REQUEST>`".
 
-A gateway account with the Phone payment channel, such as M-Pesa, is left to ERPNext: it sends the request to the customer's phone and no e-mail.
+A gateway account with the Phone payment channel, such as M-Pesa, is left to ERPNext: it sends the request to the **Mobile No** of the invoice's contact and no e-mail. Without a number no Payment Request is made, and the app writes an Error Log titled "No phone number for subscription invoice `<INVOICE>`".
 
 ## Invoices that are too late
 
