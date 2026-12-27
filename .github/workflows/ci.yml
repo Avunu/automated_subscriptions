@@ -5,7 +5,7 @@
 name: ci
 on:
   push:
-    branches: [develop]
+    branches: [version-16-hotfix]
   pull_request:
   schedule:
     # The integration branch, daily: a GITHUB_TOKEN auto-merge raises no push.
@@ -21,10 +21,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-lint.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-lint.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
     secrets:
       FETCH_TOKEN: ${{ secrets.FRAPPE_NIX_FETCH_TOKEN }}
@@ -33,10 +33,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-typecheck.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-typecheck.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
     secrets:
       FETCH_TOKEN: ${{ secrets.FRAPPE_NIX_FETCH_TOKEN }}
@@ -46,10 +46,10 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write # app-test's push to a niks3 binary cache (S15); its test job asks for it
-    uses: Avunu/frappe-nix/.github/workflows/app-test.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-test.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
       nix-cache: ${{ vars.FRAPPE_NIX_CACHE || '' }}
       nix-cache-key: ${{ vars.FRAPPE_NIX_CACHE_KEY || '' }}
@@ -64,10 +64,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: Avunu/frappe-nix/.github/workflows/app-marketplace.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-marketplace.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
     secrets:
       FETCH_TOKEN: ${{ secrets.FRAPPE_NIX_FETCH_TOKEN }}

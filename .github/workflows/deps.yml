@@ -6,7 +6,7 @@ on:
   pull_request:
   # Bring the bot PRs that are behind up to date.
   push:
-    branches: [develop]
+    branches: [version-16-hotfix]
   schedule:
     # Re-dispatch CI for bot PRs and bring them up to date.
     - cron: "0 9 * * *"
@@ -21,10 +21,10 @@ jobs:
       pull-requests: write
       actions: write
       checks: read
-    uses: Avunu/frappe-nix/.github/workflows/app-deps.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-deps.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
       nix-cache: ${{ vars.FRAPPE_NIX_CACHE || '' }}
       nix-cache-key: ${{ vars.FRAPPE_NIX_CACHE_KEY || '' }}

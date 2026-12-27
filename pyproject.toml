@@ -28,9 +28,15 @@ dev = ["freezegun~=1.5.5"]
 
 [tool.frappe-nix]
 schema = 1
-profile = "github:Avunu/frappe-standards-profile/main"
+profile = "github:Avunu/frappe-standards-profile/release"
 frappe-major = 16
+integration-branch = "version-16-hotfix"
 siblings = ["erpnext", "payments"]
+
+# Merged pull requests are carried to develop, the Frappe 17 line.
+[tool.frappe-nix.ports]
+enable = true
+to = ["develop"]
 
 # payments is the v16 line (16.x); frappe-nix's known-apps still carry the 0.x range.
 [tool.frappe-nix.known-apps]

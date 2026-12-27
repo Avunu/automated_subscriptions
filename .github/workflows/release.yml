@@ -4,7 +4,7 @@
 name: release
 on:
   push:
-    branches: [develop]
+    branches: [version-16-hotfix]
   schedule:
     # Auto-merged commits raise no push.
     - cron: "30 5 * * *"
@@ -20,10 +20,10 @@ jobs:
       pull-requests: write
       actions: write
       checks: read
-    uses: Avunu/frappe-nix/.github/workflows/app-release.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-release.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
       release-branch: "version-16"
       publish: ${{ vars.MARKETPLACE_PUBLISH == 'true' }}
