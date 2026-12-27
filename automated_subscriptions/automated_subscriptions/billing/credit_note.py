@@ -18,7 +18,7 @@ from datetime import date
 from typing import TYPE_CHECKING, cast
 
 import frappe
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 from erpnext.accounts.doctype.subscription.subscription import InvoiceCancelled
 from frappe import _
 from frappe.query_builder.functions import IfNull
@@ -264,7 +264,7 @@ def cancel_with_credit_note(
 			_("Credit notes on cancellation are only supported for Customer subscriptions."),
 			SubscriptionBillingError,
 		)
-	if sub.generate_invoice_at == "End of the current subscription period":
+	if sub.generate_invoice_at == "Postpaid (bill at period end)":
 		frappe.throw(
 			_("{0} is billed in arrears; nothing is prepaid. Use Cancel Subscription instead.").format(
 				sub.name
@@ -283,6 +283,9 @@ def cancel_with_credit_note(
 	try:
 		with filelock(party_lock_name(sub.party_type, sub.party), timeout=60):
 			credit_notes = _issue_credit_notes(sub, cancel_date, posting_date)
+			# core refreshes (and saves) the subscription when a return is submitted: take that copy, or the
+			# save below fails with TimestampMismatchError
+			sub.reload()
 			sub.status = "Cancelled"
 			sub.cancelation_date = cancel_date
 			sub.save()

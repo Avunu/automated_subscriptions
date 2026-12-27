@@ -10,7 +10,7 @@ Automated Subscriptions installs like any Frappe app. It has no front-end build 
 
 ## Before you start
 
-- A bench with Frappe v16, and a site that already has ERPNext and [Frappe Payments](https://github.com/frappe/payments) installed. Both are in the app's `required_apps`.
+- A bench with Frappe v16 (the `version-16` branch) or v17 (`develop`), and a site that already has ERPNext and [Frappe Payments](https://github.com/frappe/payments) installed. Both are in the app's `required_apps`.
 - Python 3.14 or newer in the bench's environment.
 
 > [!WARNING]
@@ -25,11 +25,7 @@ bench get-app https://github.com/Avunu/automated_subscriptions --branch version-
 bench --site <SITE_NAME> install-app automated_subscriptions
 ```
 
-The `version-16` branch is made by the first release. Until then, get the app from `develop`:
-
-```bash
-bench get-app https://github.com/Avunu/automated_subscriptions --branch develop
-```
+On Frappe 17, which is not released yet, use `--branch develop` instead.
 
 ## What installing sets up
 

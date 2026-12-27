@@ -7,7 +7,7 @@ subscription invoice on submit.
 
 The mixin is registered via extend_doctype_class; the module functions are doc_events (hooks.py)."""
 
-from datetime import date
+from typing import cast
 
 import frappe
 from erpnext.accounts.doctype.payment_request.payment_request import make_payment_request
@@ -77,15 +77,6 @@ class AutoSubSalesInvoice(BaseSalesInvoice):
 		apply_subscription_billing_policy(self)
 		return super().set_missing_values(for_validate)
 
-	def set_payment_schedule(self):
-		"""Core Subscription.create_invoice stamps posting_date with a datetime.date (current_invoice_start or end),
-		and set_payment_schedule hands it to the whitelisted get_payment_term_details, whose `posting_date: str |
-		None` frappe's type validation enforces: every subscription invoice whose customer has a Payment Terms
-		Template failed with FrappeTypeError. The ISO string is the same date in the form a desk save sends."""
-		if isinstance(self.posting_date, date):
-			self.posting_date = as_date(self.posting_date).isoformat()
-		return super().set_payment_schedule()
-
 	def refresh_subscription_status(self):
 		"""Fan out over every subscription the invoice bills (header and lines); one bad subscription must not
 		stop the others. Core refreshes the header link only; the only core caller is Payment Entry
@@ -97,10 +88,24 @@ class AutoSubSalesInvoice(BaseSalesInvoice):
 				frappe.log_error(title=f"Subscription status refresh failed: {name}")
 
 
+def get_plan_gateway_account(company: str, gateway: str, payment_account: str | None) -> str | None:
+	"""Name of the row in the gateway's accounts table that a plan's Payment Gateway and Payment Account mean
+	for the company. A blank Payment Account means the gateway's default row for the company, else its oldest."""
+	filters = {"parenttype": "Payment Gateway", "parent": gateway, "company": company}
+	if payment_account:
+		filters["payment_account"] = payment_account
+	name = frappe.db.get_value(
+		"Payment Gateway Account", filters, "name", order_by="is_default desc, creation asc"
+	)
+	return cast("str | None", name)
+
+
 def resolve_payment_gateway_account(doc) -> str | None:
 	"""Deterministic gateway account for the invoice: from the line plans, falling back to the header
 	subscription's plans for legacy invoices without line links. Blank plan gateways ride along with a set
-	one; no set gateway means no auto-charge; two different set gateways are logged and left to a human."""
+	one; no set gateway means no auto-charge; two different set gateways are logged and left to a human, and
+	so is a gateway without an account for the invoice's company: ERPNext would make a request without a
+	gateway, whose submit throws and would abort the invoice's."""
 	plans = {d.get("subscription_plan") for d in doc.get("items") or [] if d.get("subscription_plan")}
 	if not plans and doc.get("subscription"):
 		plans = set(
@@ -113,21 +118,28 @@ def resolve_payment_gateway_account(doc) -> str | None:
 	if not plans:
 		return None
 	gateways = {
-		gateway
-		for gateway in frappe.get_all(
-			"Subscription Plan", {"name": ("in", list(plans))}, pluck="payment_gateway"
+		(plan.payment_gateway, plan.payment_account or "")
+		for plan in frappe.get_all(
+			"Subscription Plan", {"name": ("in", list(plans))}, ["payment_gateway", "payment_account"]
 		)
-		if gateway
+		if plan.payment_gateway
 	}
 	if not gateways:
 		return None  # no plan asks for auto-charge
-	if len(gateways) > 1:
+	accounts = {pair: get_plan_gateway_account(doc.company, *pair) for pair in gateways}
+	if missing := sorted(pair for pair, account in accounts.items() if not account):
+		frappe.log_error(
+			title=f"No payment gateway account for subscription invoice {doc.name}",
+			message=f"company {doc.company}, payment gateway and account on the plans: {missing}",
+		)
+		return None  # a human completes the gateway and raises the Payment Request
+	if len(set(accounts.values())) > 1:
 		frappe.log_error(
 			title=f"Mixed payment gateways on subscription invoice {doc.name}",
 			message=str(sorted(gateways)),
 		)
 		return None  # a human raises the Payment Request
-	return gateways.pop()
+	return next(iter(accounts.values()))
 
 
 # Integration Request statuses that mean the gateway accepted the payment. Stock GoCardless logs the request as
@@ -168,10 +180,17 @@ def submit_and_notify(pr) -> None:
 	means payment_gateway_validation returned False without a confirmed charge: the gateway check raised (it
 	swallows every exception), the payments API call failed, or the payment was refused. The request stays
 	submitted and unpaid (status Requested, Mute Email off) and an Error Log plus a comment ask a human to
-	check the gateway and collect it. It is not resubmitted, so the gateway is never called twice."""
+	check the gateway and collect it. It is not resubmitted, so the gateway is never called twice.
+
+	A link that cannot be e-mailed (no outgoing Email Account, no valid recipient, no permission) must not
+	abort the invoice's submit: the comment and Error Log say why, and it can be sent again from the form."""
 	pr.flags.mute_email = True
 	pr.submit()
 	if pr.payment_url:
+		if problem := pr.get_email_problem():
+			pr.add_comment("Comment", _("Payment link not e-mailed: {0}").format(problem))
+			frappe.log_error(title=f"Subscription payment link not e-mailed: {pr.name}", message=problem)
+			return
 		pr.send_email()
 		pr.make_communication_entry()
 		return
@@ -215,6 +234,14 @@ def subscription_payment_request(doc: BaseSalesInvoice, method=None):
 	gateway_account = resolve_payment_gateway_account(doc)
 	if not gateway_account:
 		return
+	channel = frappe.db.get_value("Payment Gateway Account", gateway_account, "payment_channel")
+	if channel == "Phone" and not doc.contact_mobile:
+		# ERPNext refuses a phone request without a number, which would abort the invoice's submit
+		frappe.log_error(
+			title=f"No phone number for subscription invoice {doc.name}",
+			message=f"payment gateway account {gateway_account} asks for payment by phone; set Mobile No on the contact",
+		)
+		return  # a human raises the Payment Request
 	pr = make_payment_request(
 		dn=doc.name,
 		dt="Sales Invoice",
@@ -223,6 +250,7 @@ def subscription_payment_request(doc: BaseSalesInvoice, method=None):
 		payment_gateway_account=gateway_account,  # a name; an explicit None would yield a gateway-less PR
 		payment_request_type="Inward",
 		recipient_id=doc.contact_email,
+		phone_number=doc.contact_mobile,  # a phone gateway (M-Pesa) sends its prompt there
 		return_doc=True,
 	)
 	# core fills is_a_subscription / subscription_plans from the *header* subscription and validates every

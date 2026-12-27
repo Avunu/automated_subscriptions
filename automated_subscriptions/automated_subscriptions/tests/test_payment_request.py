@@ -10,13 +10,14 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from erpnext.accounts.doctype.payment_request.payment_request import PaymentRequest
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 from erpnext.accounts.doctype.subscription.test_subscription import (
 	create_parties,
 	create_subscription,
 	make_plans,
 	reset_settings,
 )
+from frappe.core.doctype.error_log.error_log import ErrorLog
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, nowdate
 from payments.payment_gateways.doctype.gocardless_settings.gocardless_settings import GoCardlessSettings
@@ -31,37 +32,45 @@ from automated_subscriptions.automated_subscriptions.tests.utils import (
 CUSTOMER = "_Test Customer"
 COMPANY = "_Test Company"
 ITEM = "_Test Non Stock Item"
+BANK = "_Test Bank - _TC"
 MONTH_PLAN = "_Test Plan Name"  # 900 / Month; carries the gateway in setUp
 MONTH_PLAN_2 = "_Test Plan Name 2"  # 1999 / Month; no gateway
 GATEWAY = "_Test AS Gateway"
 GATEWAY_2 = "_Test AS Gateway 2"
 TEMPLATE = "_Test AS NET15"
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 VALIDATION = "payment_gateway_validation"
 CONTROLLER = "erpnext.accounts.doctype.payment_request.payment_request._get_payment_gateway_controller"
 NOT_CONFIRMED = ("like", "Subscription payment not confirmed: %")
 
 
 def make_gateway_account(gateway):
-	"""A Payment Gateway without a settings doctype plus its INR account for _Test Company."""
-	if not frappe.db.exists("Payment Gateway", gateway):
-		frappe.get_doc({"doctype": "Payment Gateway", "gateway": gateway}).insert(ignore_permissions=True)
-	name = frappe.db.get_value("Payment Gateway Account", {"payment_gateway": gateway, "company": COMPANY})
-	if name:
-		return name
-	account = frappe.get_doc(
-		{
-			"doctype": "Payment Gateway Account",
-			"payment_gateway": gateway,
-			"payment_account": "_Test Bank - _TC",
-			"company": COMPANY,
-		}
-	).insert(ignore_permissions=True)
-	return account.name
+	"""A Payment Gateway without a settings doctype plus its INR account for _Test Company: a row of the
+	gateway's accounts table, whose name is returned."""
+	if frappe.db.exists("Payment Gateway", gateway):
+		doc = frappe.get_doc("Payment Gateway", gateway)
+	else:
+		doc = frappe.get_doc({"doctype": "Payment Gateway", "gateway": gateway}).insert(
+			ignore_permissions=True
+		)
+	rows = [row for row in doc.get("payment_gateway_account") if row.company == COMPANY]
+	if rows:
+		return rows[0].name
+	row = doc.append("payment_gateway_account", {"company": COMPANY, "payment_account": BANK})
+	doc.save(ignore_permissions=True)
+	return row.name
 
 
-def set_plan_gateway(plan, account):
-	frappe.db.set_value("Subscription Plan", plan, "payment_gateway", account)
+def set_plan_gateway(plan, account, with_account=True):
+	"""Point the plan to a gateway account row (None clears it); with_account=False leaves its Payment Account
+	blank."""
+	gateway, payment_account = (
+		frappe.db.get_value("Payment Gateway Account", account, ["parent", "payment_account"])
+		if account
+		else (None, None)
+	)
+	values = {"payment_gateway": gateway, "payment_account": payment_account if with_account else None}
+	frappe.db.set_value("Subscription Plan", plan, values)
 
 
 def payment_requests_for(invoice):
@@ -131,8 +140,8 @@ def gocardless_api(payments_create):
 
 
 def error_log_count(title):
-	# tabError Log is MyISAM: rows survive the rollback, so count by title before and after
-	return frappe.db.count("Error Log", {"method": title})
+	# Error Logs live in their own database: rows survive the rollback, so count by title before and after
+	return ErrorLog.get_count("Error Log", {"method": title})
 
 
 class TestPaymentRequest(IntegrationTestCase):
@@ -191,8 +200,8 @@ class TestPaymentRequest(IntegrationTestCase):
 					"rate": frappe.db.get_value("Subscription Plan", plan, "cost"),
 					"subscription": sub.name,
 					"subscription_plan": plan,
-					"subscription_period_start": sub.current_invoice_start,
-					"subscription_period_end": sub.current_invoice_end,
+					"subscription_period_start": sub.next_billing_period_start,
+					"subscription_period_end": sub.next_billing_period_end,
 				},
 			)
 		invoice.save()
@@ -216,8 +225,8 @@ class TestPaymentRequest(IntegrationTestCase):
 		self.assertEqual(validation.call_count, 1)
 		self.assertEqual([d.subscription_plan for d in invoice.items], [MONTH_PLAN, MONTH_PLAN_2])
 		pr = self.single_request(invoice)
-		self.assertEqual(pr.payment_gateway_account, self.account)
 		self.assertEqual(pr.payment_gateway, GATEWAY)
+		self.assertEqual(pr.payment_account, BANK)
 		self.assertEqual(pr.is_a_subscription, 0)
 		self.assertEqual(pr.subscription_plans, [])
 		self.assertEqual(as_date(pr.transaction_date), as_date(invoice.due_date))
@@ -248,9 +257,33 @@ class TestPaymentRequest(IntegrationTestCase):
 		self.assertEqual(
 			error_log_count(("like", "Mixed payment gateways on subscription invoice %")), before + 1
 		)
-		self.assertGreaterEqual(  # MyISAM: earlier runs' rows for the same (reused) invoice name survive
+		self.assertGreaterEqual(  # earlier runs' rows for the same (reused) invoice name survive
 			error_log_count(f"Mixed payment gateways on subscription invoice {invoice.name}"), 1
 		)
+
+	# ---- (c2)
+	def test_plan_without_a_payment_account_uses_the_gateways_row(self):
+		"""A plan may name the gateway alone: the gateway's row for the company is used, and it is the same
+		gateway as that of a plan which names the row's account."""
+		set_plan_gateway(MONTH_PLAN_2, self.account, with_account=False)
+		with charging_gateway() as validation:
+			invoice = self.make_invoice((MONTH_PLAN, MONTH_PLAN_2))
+		validation.assert_called_once()
+		pr = self.single_request(invoice)
+		self.assertEqual((pr.payment_gateway, pr.payment_account), (GATEWAY, BANK))
+
+	# ---- (c3)
+	def test_gateway_without_an_account_for_the_company_no_pr(self):
+		"""ERPNext would make a request without a gateway, whose submit throws: the invoice must still submit."""
+		title = ("like", "No payment gateway account for subscription invoice %")
+		before = error_log_count(title)
+		frappe.db.set_value("Payment Gateway Account", self.account, "company", "_Test Company 1")
+		with patch.object(PaymentRequest, VALIDATION, return_value=False) as validation:
+			invoice = self.make_invoice()
+		validation.assert_not_called()
+		self.assertEqual(invoice.docstatus, 1)
+		self.assertEqual(payment_requests_for(invoice), [])
+		self.assertEqual(error_log_count(title), before + 1)
 
 	# ---- (d)
 	def test_stale_due_date_leaves_draft(self):
@@ -263,7 +296,7 @@ class TestPaymentRequest(IntegrationTestCase):
 		self.assertEqual(as_date(invoice.due_date), as_date(add_days(self.today, -45)))
 		pr = self.single_request(invoice)
 		self.assertEqual(pr.docstatus, 0)
-		self.assertEqual(pr.payment_gateway_account, self.account)
+		self.assertEqual((pr.payment_gateway, pr.payment_account), (GATEWAY, BANK))
 		self.assertEqual(as_date(pr.transaction_date), as_date(invoice.due_date))
 		self.assertEqual(error_log_count(title), before + 1)
 		self.assertGreaterEqual(
@@ -307,6 +340,7 @@ class TestPaymentRequest(IntegrationTestCase):
 		with (
 			patch.object(PaymentRequest, VALIDATION, return_value=True) as validation,
 			patch.object(PaymentRequest, "get_payment_url", return_value="https://example.invalid/pay"),
+			patch.object(PaymentRequest, "get_email_problem", return_value=None),
 			patch.object(PaymentRequest, "send_email") as send_email,
 		):
 			invoice = self.make_invoice()
@@ -495,6 +529,7 @@ class TestPaymentRequest(IntegrationTestCase):
 				autospec=True,
 				side_effect=PaymentRequest.payment_gateway_validation,
 			) as validation,
+			patch.object(PaymentRequest, "get_email_problem", return_value=None),
 			patch.object(PaymentRequest, "send_email") as send_email,
 		):
 			invoice = self.make_invoice()
@@ -514,6 +549,30 @@ class TestPaymentRequest(IntegrationTestCase):
 		)
 		self.assertEqual(len(communications), 1)
 
+	# ---- (m2)
+	def test_link_that_cannot_be_emailed_does_not_stop_the_invoice(self):
+		title = ("like", "Subscription payment link not e-mailed: %")
+		before = error_log_count(title)
+		with (
+			patch.object(PaymentRequest, VALIDATION, return_value=True),
+			patch.object(PaymentRequest, "get_payment_url", return_value="https://example.invalid/pay"),
+			patch.object(PaymentRequest, "get_email_problem", return_value="No outgoing Email Account"),
+			patch.object(PaymentRequest, "send_email") as send_email,
+		):
+			invoice = self.make_invoice()
+		send_email.assert_not_called()
+		self.assertEqual(invoice.docstatus, 1)
+		pr = self.single_request(invoice)
+		self.assertEqual((pr.docstatus, pr.payment_url), (1, "https://example.invalid/pay"))
+		self.assertEqual(error_log_count(title), before + 1)
+		comments = frappe.get_all(
+			"Comment",
+			{"reference_doctype": "Payment Request", "reference_name": pr.name, "comment_type": "Comment"},
+			pluck="content",
+		)
+		self.assertEqual(len(comments), 1)
+		self.assertIn("No outgoing Email Account", comments[0])
+
 	# ---- (n)
 	def test_phone_gateway_is_left_to_core(self):
 		"""A phone channel (M-Pesa) request is sent to the customer's phone by core's before_submit, which logs
@@ -525,12 +584,29 @@ class TestPaymentRequest(IntegrationTestCase):
 			patch.object(PaymentRequest, "request_phone_payment", autospec=True) as phone,
 			patch.object(PaymentRequest, "send_email") as send_email,
 		):
-			invoice = self.make_invoice()
+			invoice = self.make_invoice(submit=False)
+			invoice.contact_mobile = "+254700000000"
+			invoice.submit()
 		pr = self.single_request(invoice)
 		phone.assert_called_once()
 		validation.assert_not_called()
 		send_email.assert_not_called()
 		self.assertEqual(pr.docstatus, 1)
 		self.assertEqual(pr.payment_channel, "Phone")
+		self.assertEqual(pr.phone_number, "+254700000000")
 		self.assertEqual(pr.mute_email, 1)  # core mutes every non-Email channel
 		self.assertEqual(error_log_count(NOT_CONFIRMED), before)
+
+	# ---- (n2)
+	def test_phone_gateway_without_a_number_does_not_stop_the_invoice(self):
+		title = ("like", "No phone number for subscription invoice %")
+		before = error_log_count(title)
+		frappe.db.set_value("Payment Gateway Account", self.account, "payment_channel", "Phone")
+		invoice = self.make_invoice(submit=False)
+		invoice.contact_mobile = None
+		with patch.object(PaymentRequest, "request_phone_payment", autospec=True) as phone:
+			invoice.submit()
+		phone.assert_not_called()
+		self.assertEqual(invoice.docstatus, 1)
+		self.assertEqual(payment_requests_for(invoice), [])
+		self.assertEqual(error_log_count(title), before + 1)

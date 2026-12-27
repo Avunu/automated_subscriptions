@@ -14,7 +14,7 @@ When you cancel a subscription in stock ERPNext, it bills the days used so far i
 
 - The subscription's party is a customer whose **Subscription Billing Anchor** is set or who has **Consolidate Subscription Invoices** ticked.
 - **Credit Note On Cancellation** is ticked in **Subscription Settings** (it is by default).
-- The subscription is billed in advance: **Generate Invoice At** is **Beginning of the current subscription period** or **Days before the current subscription period**.
+- The subscription is billed in advance: **Generate Invoice At** is **Prepaid (bill at period start)** or **Bill N days before period start**.
 
 Any other subscription is cancelled the stock ERPNext way.
 

@@ -144,12 +144,12 @@ def party_lock_name(party_type: str | None, party: str | None) -> str:
 
 def effective_posting_date(sub: AutoSubSubscription, run_posting_date: DateTimeLikeObject | None) -> date:
 	"""The posting date core will stamp on this sub's invoice (core create_invoice)."""
-	sub._realign_current_period()  # current_invoice_end must be the aligned value (PR 2 R7)
-	if sub.generate_invoice_at == "Beginning of the current subscription period":
-		return as_date(sub.current_invoice_start)
-	if sub.generate_invoice_at == "Days before the current subscription period":
-		return as_date(run_posting_date or sub.current_invoice_start)
-	return as_date(sub.current_invoice_end)
+	sub._realign_current_period()  # next_billing_period_end must be the aligned value (PR 2 R7)
+	if sub.generate_invoice_at == "Prepaid (bill at period start)":
+		return as_date(sub.next_billing_period_start)
+	if sub.generate_invoice_at == "Bill N days before period start":
+		return as_date(run_posting_date or sub.next_billing_period_start)
+	return as_date(sub.next_billing_period_end)
 
 
 def group_key(sub: AutoSubSubscription, run_posting_date: DateTimeLikeObject | None) -> GroupKey:
@@ -217,7 +217,7 @@ def _candidate_subscriptions(party, party_type, company) -> list[str]:
 def _is_due(sub: AutoSubSubscription, run_posting_date: DateTimeLikeObject | None) -> bool:
 	"""Exactly core process()'s generation predicate; never re-implemented."""
 	return not sub.is_current_invoice_generated(
-		sub.current_invoice_start, sub.current_invoice_end
+		sub.next_billing_period_start, sub.next_billing_period_end
 	) and sub.can_generate_new_invoice(run_posting_date)
 
 
