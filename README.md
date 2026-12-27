@@ -11,7 +11,7 @@ For license information, please see license.txt-->
 
 Subscription auto-billing for ERPNext: payment requests, anchors and proration
 
-[![CI](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml)
+[![CI](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml/badge.svg?branch=version-16-hotfix)](https://github.com/Avunu/automated_subscriptions/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Avunu/automated_subscriptions)](https://github.com/Avunu/automated_subscriptions/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](license.txt)
 [![Frappe v16](https://img.shields.io/badge/Frappe-v16-blue)](https://github.com/frappe/frappe/tree/version-16)
@@ -84,9 +84,6 @@ bench --site <site> install-app automated_subscriptions
 ```
 
 <!-- frappe-nix:end installation -->
-
-Until the first release creates the `version-16` branch, install from `develop` instead:
-`bench get-app https://github.com/Avunu/automated_subscriptions --branch develop`.
 
 The app needs ERPNext and the [Frappe Payments](https://github.com/frappe/payments) app (both are in
 `required_apps`, so install them on the site first) and Python 3.14 or newer. Installation adds the custom fields

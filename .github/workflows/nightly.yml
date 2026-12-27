@@ -18,10 +18,10 @@ jobs:
       actions: write
       issues: write
       id-token: write # app-nightly's push to a niks3 binary cache (S15); its integration job asks for it
-    uses: Avunu/frappe-nix/.github/workflows/app-nightly.yml@eba9a09e66c2810ec167b7c7d3029b0ff7f4cfee # v3.1.0
+    uses: Avunu/frappe-nix/.github/workflows/app-nightly.yml@d355e5b06eac6589787d2b9d571e602dbc440edb # v3.4.0
     with:
       app: automated_subscriptions
-      integration-branch: develop
+      integration-branch: version-16-hotfix
       runs-on: '["self-hosted","nixos"]'
       nix-cache: ${{ vars.FRAPPE_NIX_CACHE || '' }}
       nix-cache-key: ${{ vars.FRAPPE_NIX_CACHE_KEY || '' }}

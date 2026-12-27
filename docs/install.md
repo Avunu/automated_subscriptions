@@ -25,12 +25,6 @@ bench get-app https://github.com/Avunu/automated_subscriptions --branch version-
 bench --site <SITE_NAME> install-app automated_subscriptions
 ```
 
-The `version-16` branch is made by the first release. Until then, get the app from `develop`:
-
-```bash
-bench get-app https://github.com/Avunu/automated_subscriptions --branch develop
-```
-
 ## What installing sets up
 
 | What                         | Details                                                                                                                                                                                                                                                                                                                  |
