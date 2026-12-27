@@ -295,7 +295,7 @@ class TestFields(IntegrationTestCase):
 		# so the mandatory Select must be passed explicitly.
 		frappe.flags.in_import = True
 		try:
-			created = create_subscription(generate_invoice_at="End of the current subscription period")
+			created = create_subscription(generate_invoice_at="Postpaid (bill at period end)")
 		finally:
 			frappe.flags.in_import = False
 

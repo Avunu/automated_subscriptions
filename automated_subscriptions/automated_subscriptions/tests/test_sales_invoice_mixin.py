@@ -58,9 +58,16 @@ class TestSalesInvoiceMixin(IntegrationTestCase):
 
 	def test_gateway_falls_back_to_the_header_subscription(self):
 		"""A legacy invoice has no line plans: the header subscription's plans decide."""
-		with patch("frappe.get_all", side_effect=[["_Test Plan Name"], ["_Test Gateway Account"]]) as get_all:
-			account = resolve_payment_gateway_account(frappe._dict(items=[], subscription="SUB-A"))
-		self.assertEqual(account, "_Test Gateway Account")
+		plan = frappe._dict(payment_gateway="_Test Gateway", payment_account=None)
+		with (
+			patch("frappe.get_all", side_effect=[["_Test Plan Name"], [plan]]) as get_all,
+			patch(f"{MIXIN_MODULE}.get_plan_gateway_account", return_value="row-1") as get_row,
+		):
+			account = resolve_payment_gateway_account(
+				frappe._dict(items=[], subscription="SUB-A", company="_Test Company")
+			)
+		self.assertEqual(account, "row-1")
+		get_row.assert_called_once_with("_Test Company", "_Test Gateway", "")
 		self.assertEqual(get_all.call_args_list[0].args[0], "Subscription Plan Detail")
 
 	def test_no_payment_request_for_a_plain_invoice(self):

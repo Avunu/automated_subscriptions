@@ -114,6 +114,8 @@ def billing_invoices(subscription: str | None) -> list[frappe._dict]:
 			si.from_date,
 			si.to_date,
 			si.creation,
+			si.outstanding_amount,
+			si.grand_total,
 		)
 		.where((si.is_return == 0) & links)
 	).run(as_dict=True)
@@ -126,6 +128,38 @@ def billing_invoices(subscription: str | None) -> list[frappe._dict]:
 
 def _date_key(value):
 	return as_date(value) if value else as_date("1900-01-01")
+
+
+def _latest_invoice(subscription: str | None) -> frappe._dict | None:
+	"""The billing_invoices row of the most recent invoice, cancelled ones aside. The order is explained in
+	AutoSubSubscription.get_current_invoice."""
+	rows = [row for row in billing_invoices(subscription) if row["docstatus"] < 2]
+	return max(
+		rows,
+		key=lambda row: (
+			_date_key(row.period_end),
+			_date_key(row.posting_date),
+			row.docstatus,
+			row.creation,
+		),
+		default=None,
+	)
+
+
+def _credited_invoices(subscription: str | None) -> set[str]:
+	"""Invoices with a submitted credit note for this subscription, by the credit note's header or lines."""
+	si = frappe.qb.DocType("Sales Invoice")
+	sii = frappe.qb.DocType("Sales Invoice Item")
+	rows = (
+		frappe.qb.from_(si)
+		.join(sii)
+		.on(sii.parent == si.name)
+		.select(si.return_against)
+		.distinct()
+		.where((si.is_return == 1) & (si.docstatus == 1) & si.return_against.isnotnull())
+		.where((si.subscription == subscription) | (sii.subscription == subscription))
+	).run(as_dict=True)
+	return {row.return_against for row in rows}
 
 
 def _row_description(plan) -> str | None:
@@ -208,8 +242,8 @@ class AutoSubSubscription(BaseSubscription):
 
 	def _billing_window(self):
 		"""(start, end) this invoice bills: the current period, narrowed by the from/to dates create_invoice was
-		given (core cancel_subscription passes current_invoice_start..cancelation_date for the arrears invoice)."""
-		start, end = as_date(self.current_invoice_start), as_date(self.current_invoice_end)
+		given (core cancel_subscription passes next_billing_period_start..cancelation_date for the arrears invoice)."""
+		start, end = as_date(self.next_billing_period_start), as_date(self.next_billing_period_end)
 		window = self.flags.get("subscription_billing_window")
 		if window:
 			start = max(start, as_date(window[0]))
@@ -289,22 +323,22 @@ class AutoSubSubscription(BaseSubscription):
 		"""Anchored subs whose stored period predates the customer's anchor (M5, or any later anchor change)
 		keep their start and get the grid's end: the first anchored invoice is the stub start..next anchor - 1.
 		Returns True when the end was changed. No-op when already aligned or not anchored."""
-		if self._billing_profile() is None or not self.plans or not self.current_invoice_start:
+		if self._billing_profile() is None or not self.plans or not self.next_billing_period_start:
 			return False
-		aligned_end = as_date(self.get_current_invoice_end(self.current_invoice_start))
-		if as_date(self.current_invoice_end) == aligned_end:
+		aligned_end = as_date(self.get_current_invoice_end(self.next_billing_period_start))
+		if as_date(self.next_billing_period_end) == aligned_end:
 			return False
-		self.current_invoice_end = aligned_end
+		self.next_billing_period_end = aligned_end
 		return True
 
 	def _credit_note_cancellation_applies(self) -> bool:
 		"""Credit-note cancellation is opt-in via the customer (anchored or consolidating) and the setting, and
-		only for subscriptions billed in advance: a postpaid sub ("End of the current subscription period") has
+		only for subscriptions billed in advance: a postpaid sub ("Postpaid (bill at period end)") has
 		nothing prepaid to credit and needs core's prorated arrears invoice instead. Every other subscription
 		keeps core's cancellation (docs/development/architecture.md D-12)."""
 		return (
 			self.party_type == "Customer"
-			and self.generate_invoice_at != "End of the current subscription period"
+			and self.generate_invoice_at != "Postpaid (bill at period end)"
 			and (self._billing_profile() is not None or self.is_consolidating())
 			and bool(get_settings().credit_note_on_cancellation)
 		)
@@ -326,7 +360,7 @@ class AutoSubSubscription(BaseSubscription):
 	def process(self, posting_date: DateTimeLikeObject | None = None):
 		"""Realign a period stored before the customer's anchor was set *before* core evaluates the trigger date,
 		the one-cycle cap, the cancel_at_period_end snapshot and is_current_invoice_generated. For "End of the
-		current subscription period" the trigger *is* current_invoice_end, so a stale end would either fire the stub
+		current subscription period" the trigger *is* next_billing_period_end, so a stale end would either fire the stub
 		at the old end with posting_date = the realigned (future) end, or defer it months past the aligned end and
 		back-date it. Core's trailing save() persists the healed period (review round R2-02 / R7).
 
@@ -405,19 +439,8 @@ class AutoSubSubscription(BaseSubscription):
 			return sink
 		if self.party_type != "Customer":
 			return super().get_current_invoice()
-		rows = [row for row in billing_invoices(self.name) if row["docstatus"] < 2]
-		if not rows:
-			return None
-		latest = max(
-			rows,
-			key=lambda row: (
-				_date_key(row.period_end),
-				_date_key(row.posting_date),
-				row.docstatus,
-				row.creation,
-			),
-		)
-		return frappe.get_doc("Sales Invoice", latest["name"])
+		latest = _latest_invoice(self.name)
+		return frappe.get_doc("Sales Invoice", latest["name"]) if latest else None
 
 	@property
 	def invoices(self):
@@ -445,6 +468,47 @@ class AutoSubSubscription(BaseSubscription):
 			if row.docstatus == 1 and row.status not in ("Paid", "Credit Note Issued")
 		)
 
+	def is_fully_refunded(self) -> bool:
+		"""Core's rule (every unpaid invoice is covered by its credit notes) over the invoices that
+		has_outstanding_invoice counts, not only those of the header link. Supplier subs go to core."""
+		if self.party_type != "Customer":
+			return super().is_fully_refunded()
+		unpaid = [
+			row
+			for row in billing_invoices(self.name)
+			if row.docstatus == 1 and row.status not in ("Paid", "Credit Note Issued")
+		]
+		return bool(unpaid) and all(self._is_invoice_fully_credited(row) for row in unpaid)
+
+	def _set_current_invoice_dates(self) -> None:
+		"""Current Invoice Start / End on the form: this subscription's own period on its latest invoice. Core
+		reads the header link and dates, which on a consolidated invoice belong to the first member and span
+		every member's period. Supplier subs go to core."""
+		if self.party_type != "Customer":
+			return super()._set_current_invoice_dates()
+		latest = _latest_invoice(self.name)
+		self.current_invoice_start = latest.period_start if latest else None
+		self.current_invoice_end = latest.period_end if latest else None
+
+	def _billing_periods(self) -> list[dict]:
+		"""The billing heatmap's periods: core's, but from every invoice that bills this subscription (header or
+		line link) and with its own period on each. Supplier subs go to core."""
+		if self.party_type != "Customer":
+			return super()._billing_periods()
+		invoices = [row for row in self.invoices if row.period_start and row.period_end]
+		credited = _credited_invoices(self.name)
+		periods = [
+			{
+				"period_start": str(row.period_start),
+				"period_end": str(row.period_end),
+				"invoice": row.name,
+				"amount": flt(row.grand_total),
+				"status": self._heatmap_status(row, row.name in credited),
+			}
+			for row in invoices
+		]
+		return [*periods, *self._planned_periods(periods)]
+
 	@staticmethod
 	def is_paid(invoice) -> bool:
 		"""Core: status == Paid. A fully credited invoice is `Credit Note Issued`; without this every sub on it
@@ -453,23 +517,26 @@ class AutoSubSubscription(BaseSubscription):
 
 	def is_current_invoice_generated(self, _current_start_date=None, _current_end_date=None):
 		"""Core: the current invoice's header posting_date lies inside the period. On a consolidated invoice the
-		posting_date is sub[0]'s period start, so a member with a different current_invoice_start (a stub, or a
+		posting_date is sub[0]'s period start, so a member with a different next_billing_period_start (a stub, or a
 		member unblocked later) would fail that check and be billed again by the runner's in-lock re-check. Key
 		on this sub's own line period start instead: every engine line carries subscription_period_start ==
-		current_invoice_start at generation, so "start inside the window" is the exact analogue of core's rule.
+		next_billing_period_start at generation, so "start inside the window" is the exact analogue of core's rule.
 		Lines without a period (pre-migration rows, stock header-only invoices) fall back to posting_date, i.e.
 		core's rule. Supplier subs go to core.
 
-		Deliberate stock-path deviation (docs/development/architecture.md D-10): a non-consolidating Customer sub billed at "Days
-		before the current subscription period" whose end_date makes the period final has a header posting_date
+		Deliberate stock-path deviation (docs/development/architecture.md D-10): a non-consolidating Customer sub billed at "Bill N
+		days before period start" whose end_date makes the period final has a header posting_date
 		before the period start, so core re-bills that period on every later run inside its one-cycle window;
 		the line rule bills it once."""
 		if self.party_type != "Customer":
 			return super().is_current_invoice_generated(_current_start_date, _current_end_date)
 		if not (_current_start_date and _current_end_date):
-			_current_start_date, _current_end_date = self._get_subscription_period(
-				date=add_days(as_date(self.current_invoice_end), 1)
+			_current_start_date = self.get_current_invoice_start(
+				add_days(as_date(self.next_billing_period_end), 1)
 			)
+			_current_end_date = self.get_current_invoice_end(_current_start_date)
+		if self.end_date and as_date(_current_start_date) > as_date(self.end_date):
+			return True  # core: nothing is billed after the end date
 		invoice = self.current_invoice
 		if not invoice:
 			return False
@@ -491,8 +558,8 @@ class AutoSubSubscription(BaseSubscription):
 		# core's get_items_from_plans takes no from_date: stash the window create_invoice was given (metadata only on
 		# the stock path; the anchored factor and the per-line period read it via _billing_window)
 		self.flags.subscription_billing_window = (
-			from_date or self.current_invoice_start,
-			to_date or self.current_invoice_end,
+			from_date or self.next_billing_period_start,
+			to_date or self.next_billing_period_end,
 		)
 		try:
 			if profile is None:
@@ -559,13 +626,13 @@ class AutoSubSubscription(BaseSubscription):
 		if profile is not None:
 			self._realign_current_period()  # the period below must be the aligned one
 		self.flags.subscription_billing_window = (
-			from_date or self.current_invoice_start,
-			to_date or self.current_invoice_end,
+			from_date or self.next_billing_period_start,
+			to_date or self.next_billing_period_end,
 		)
 		try:
 			period = (
-				as_date(from_date or self.current_invoice_start),
-				as_date(to_date or self.current_invoice_end),
+				as_date(from_date or self.next_billing_period_start),
+				as_date(to_date or self.next_billing_period_end),
 			)
 			with billing_context(self, ignore_pricing_rule=profile is not None):
 				if run.sink is None:
@@ -592,7 +659,7 @@ class AutoSubSubscription(BaseSubscription):
 	def _catch_up_is_deferred(self) -> bool:
 		"""True when after_insert will not bill the stub synchronously (see generate_invoices_till_date).
 
-		The daily run is capped at one cycle past current_invoice_end (core can_generate_new_invoice) and then
+		The daily run is capped at one cycle past next_billing_period_end (core can_generate_new_invoice) and then
 		re-anchors the period to today, silently losing the stub; validate() rejects inserts on or past that cap.
 		With generate_new_invoices_past_due_date off the tighter "period already ended" check in validate()
 		applies in every mode (PR 3 relies on this helper for consolidating subs)."""
@@ -628,9 +695,9 @@ class AutoSubSubscription(BaseSubscription):
 						UnsupportedBillingGrid,
 					)
 		if self.is_new() and not (frappe.flags.in_import or frappe.flags.in_migrate):
-			# validate runs after before_insert, so current_invoice_end is the stub's end for a new doc.
+			# validate runs after before_insert, so next_billing_period_end is the stub's end for a new doc.
 			today = as_date(nowdate())
-			stub_end = as_date(self.current_invoice_end)
+			stub_end = as_date(self.next_billing_period_end)
 			if (
 				profile is not None
 				and not cint(self.generate_new_invoices_past_due_date)
@@ -652,7 +719,7 @@ class AutoSubSubscription(BaseSubscription):
 			if self._catch_up_is_deferred():  # anchored Next Daily Run, or consolidating (PR 3 runner)
 				# The deferred stub is billed by the daily job, whose first run after this insert posts
 				# tomorrow at the earliest (Daily cron 0 0 * * *); core caps that late fire at
-				# current_invoice_end + one cycle, so today must be strictly before the cap.
+				# next_billing_period_end + one cycle, so today must be strictly before the cap.
 				cycle = self.get_billing_cycle_data()
 				upper = (
 					as_date(
@@ -696,7 +763,7 @@ class AutoSubSubscription(BaseSubscription):
 		if self._billing_profile() is None:
 			return super().generate_invoices_till_date()  # stock catch-up
 		if get_settings().mid_term_billing_mode == "Next Daily Run":
-			return  # the daily run bills the stub: posting >= current_invoice_start, inside the one-cycle cap
+			return  # the daily run bills the stub: posting >= next_billing_period_start, inside the one-cycle cap
 		# Immediate: stock loop, each process() -> our create_invoice; it stops after one invoice unless
 		# generate_new_invoices_past_due_date is set (validate guards the rest)
 		return super().generate_invoices_till_date()

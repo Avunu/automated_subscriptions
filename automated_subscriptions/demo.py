@@ -18,7 +18,7 @@ from erpnext import get_default_company
 from automated_subscriptions.automated_subscriptions.billing.runner import run_consolidated_billing
 
 CUSTOMER = "Riverbend Dental Group"
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 
 # item code, monthly price
 PLANS = (

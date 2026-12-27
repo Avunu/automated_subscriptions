@@ -15,6 +15,7 @@ from erpnext.accounts.doctype.subscription.test_subscription import (
 	make_plans,
 	reset_settings,
 )
+from frappe.core.doctype.error_log.error_log import ErrorLog
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_months, add_to_date, flt, get_site_path, nowdate
 
@@ -52,7 +53,7 @@ MONTH_PLAN_2 = "_Test Plan Name 2"  # 1999 / Month
 QUARTER_PLAN = "_Test Plan Name 4"  # 20000 / 3 Months
 YEAR_PLAN = "_Test AS Year Plan"  # 10000 / Year
 TAX_TEMPLATE = "_Test Sales Taxes and Charges Template - _TC"  # 6 % + 6.36 % on net total
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 GROUP_FAILURE_TITLE = f"Consolidated billing failed: {CUSTOMER}"
 
 
@@ -84,14 +85,14 @@ def run_customer_job(enqueue):
 
 
 def error_log_count(title):
-	# tabError Log is MyISAM: rows survive the test rollback, so count by title before and after
-	return frappe.db.count("Error Log", {"method": title})
+	# Error Logs live in their own database: rows survive the test rollback, so count by title before and after
+	return ErrorLog.get_count("Error Log", {"method": title})
 
 
 class TestConsolidation(IntegrationTestCase):
 	# ---- 5
 	# pinned: with start = add_months(today, -1) core's period 2 (start_date + 1 month) misses today after a
-	# shorter month (03-29..31, 05-31, 07-31, 10-31, 12-31), so from_date / current_invoice_start would not match
+	# shorter month (03-29..31, 05-31, 07-31, 10-31, 12-31), so from_date / next_billing_period_start would not match
 	GRACE_START, GRACE_TODAY = "2026-01-10", "2026-02-10"
 
 	def setUp(self):
@@ -199,7 +200,7 @@ class TestConsolidation(IntegrationTestCase):
 
 		for sub in (a, b, c):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, add_months(self.today, 1))
+			self.assert_date(sub.next_billing_period_start, add_months(self.today, 1))
 			self.assertEqual(sub.status, "Active")
 			self.assertIsNone(sub.cancelation_date)
 
@@ -260,9 +261,9 @@ class TestConsolidation(IntegrationTestCase):
 		self.assert_date(second.from_date, "2026-02-01")
 		self.assert_date(second.to_date, "2026-02-28")
 		y.reload()
-		self.assert_date(y.current_invoice_start, "2027-01-01")
+		self.assert_date(y.next_billing_period_start, "2027-01-01")
 		m.reload()
-		self.assert_date(m.current_invoice_start, "2026-03-01")
+		self.assert_date(m.next_billing_period_start, "2026-03-01")
 
 	# ---- 3
 	def test_idempotent_same_day(self):
@@ -287,7 +288,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(error_log_count(GROUP_FAILURE_TITLE), before)
 		for sub in (a, b, c):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, add_months(self.today, 1))
+			self.assert_date(sub.next_billing_period_start, add_months(self.today, 1))
 
 	# ---- 4
 	def test_process_all_delegation_reloads(self):
@@ -301,7 +302,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(len(invoice.items), 3)
 		for sub in (a, b, c):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, add_months(self.today, 1))
+			self.assert_date(sub.next_billing_period_start, add_months(self.today, 1))
 			self.assertEqual(sub.status, "Active")
 		self.assertEqual(error_log_count("Subscription failed"), before)
 		self.assertEqual(
@@ -364,7 +365,7 @@ class TestConsolidation(IntegrationTestCase):
 			self.assertNotEqual(sub.status, "Cancelled")
 			self.assertIsNone(sub.cancelation_date)
 			self.assertIn(sub.status, ("Grace Period", "Unpaid"))
-			self.assert_date(sub.current_invoice_start, add_months(today, 1))
+			self.assert_date(sub.next_billing_period_start, add_months(today, 1))
 
 		# core parity: the same scenario standalone for a non-consolidating customer
 		self.assertEqual(len(invoices_for(CUSTOMER_2)), 4)
@@ -543,7 +544,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(invoices_for(CUSTOMER), [])
 		for sub in (a, b):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, self.today)
+			self.assert_date(sub.next_billing_period_start, self.today)
 			self.assertEqual(sub.status, "Active")
 		self.assertEqual(frappe.local.consolidated_billing.done, {})
 		self.assertIsNone(frappe.local.consolidated_billing.active)
@@ -579,11 +580,11 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(error_log_count(GROUP_FAILURE_TITLE), before + 1)
 		self.assertEqual(error_log_count("Subscription failed"), before_sub + 2)  # A and B, never X
 		a.reload()
-		self.assert_date(a.current_invoice_start, self.today)
+		self.assert_date(a.next_billing_period_start, self.today)
 		b.reload()
-		self.assert_date(b.current_invoice_start, self.today)
+		self.assert_date(b.next_billing_period_start, self.today)
 		x.reload()
-		self.assert_date(x.current_invoice_start, add_months(self.today, 1))
+		self.assert_date(x.next_billing_period_start, add_months(self.today, 1))
 		self.assertEqual(
 			frappe.local.consolidated_billing.done,
 			{
@@ -634,7 +635,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(kwargs["party_type"], "Customer")
 		self.assertEqual(kwargs["company"], COMPANY)
 		self.assertEqual(kwargs["queue"], "long")
-		self.assert_date(sub.current_invoice_start, self.today)
+		self.assert_date(sub.next_billing_period_start, self.today)
 
 		# Next Daily Run: nothing enqueued, the daily job picks it up
 		set_setting("mid_term_billing_mode", "Next Daily Run")
@@ -687,7 +688,9 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(len(get_invoice(invoices[0].name).items), 1)
 		for sub in (a, a2):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, self.today)  # rolled back, not re-billed standalone
+			self.assert_date(
+				sub.next_billing_period_start, self.today
+			)  # rolled back, not re-billed standalone
 			with self.assertRaises(ConsolidatedBillingError):
 				get_subscription(sub.name).process(self.today)
 		self.assertEqual([row.subscription for row in invoices_for(CUSTOMER)], [b.name])
@@ -715,9 +718,9 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(invoices[0].subscription, b.name)
 		self.assert_date(invoices[0].due_date, add_days(self.today, 5))
 		a.reload()
-		self.assert_date(a.current_invoice_start, self.today)  # rolled back, still unbilled
+		self.assert_date(a.next_billing_period_start, self.today)  # rolled back, still unbilled
 		b.reload()
-		self.assert_date(b.current_invoice_start, add_months(self.today, 1))
+		self.assert_date(b.next_billing_period_start, add_months(self.today, 1))
 		self.assertEqual(error_log_count(GROUP_FAILURE_TITLE), before_group + 1)
 		# A raised (unbilled); B raised too (noise, safe: the runner already billed and saved it)
 		self.assertEqual(error_log_count("Subscription failed"), before_sub + 2)
@@ -743,7 +746,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual([d.subscription for d in invoice.items], [c.name])  # the {C} group succeeded
 		for sub in (a, b):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, self.today)  # never billed standalone
+			self.assert_date(sub.next_billing_period_start, self.today)  # never billed standalone
 		self.assertEqual(
 			frappe.local.consolidated_billing.done[(COMPANY, "Customer", CUSTOMER, self.today)], "failed"
 		)
@@ -762,9 +765,9 @@ class TestConsolidation(IntegrationTestCase):
 			sub = self.make_sub(
 				party=customer,
 				start_date="2026-10-02",
-				generate_invoice_at="End of the current subscription period",
+				generate_invoice_at="Postpaid (bill at period end)",
 			)
-		self.assert_date(sub.current_invoice_end, "2026-11-01")  # stock period, stored before the anchor
+		self.assert_date(sub.next_billing_period_end, "2026-11-01")  # stock period, stored before the anchor
 		frappe.db.set_value(
 			"Customer",
 			customer,
@@ -777,9 +780,9 @@ class TestConsolidation(IntegrationTestCase):
 			process_all([sub.name], "2026-11-01")  # delegates; the runner skips it as not due
 		self.assertEqual(invoices_for(customer), [])  # no early standalone invoice
 		sub.reload()
-		self.assert_date(sub.current_invoice_start, "2026-10-02")
+		self.assert_date(sub.next_billing_period_start, "2026-10-02")
 		self.assert_date(
-			sub.current_invoice_end, "2026-12-31"
+			sub.next_billing_period_end, "2026-12-31"
 		)  # healed and persisted by core's trailing save
 		self.assertEqual(sub.status, "Active")
 
@@ -791,7 +794,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assert_date(invoice.from_date, "2026-10-02")
 		self.assert_date(invoice.to_date, "2026-12-31")
 		sub.reload()
-		self.assert_date(sub.current_invoice_start, "2027-01-01")
+		self.assert_date(sub.next_billing_period_start, "2027-01-01")
 
 	# ---- review round: a busy lock must not abort a book-wide run
 	def test_lock_busy_other_party_still_billed(self):
@@ -953,7 +956,9 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(len(get_invoice(invoices[0].name).items), 2)
 		for name in (a.name, b.name):
 			sub = get_subscription(name)
-			self.assert_date(sub.current_invoice_start, add_months(start, 1))  # still due, but not re-billed
+			self.assert_date(
+				sub.next_billing_period_start, add_months(start, 1)
+			)  # still due, but not re-billed
 		self.assertEqual(error_log_count("Subscription failed"), before_sub)
 
 		# the next run (fresh memo) consolidates the next period
@@ -968,67 +973,71 @@ class TestConsolidation(IntegrationTestCase):
 		self.assert_date(invoices[1].from_date, add_months(start, 1))
 		self.assertTrue(all(len(get_invoice(i.name).items) == 2 for i in invoices))
 		for name in (a.name, b.name):
-			self.assert_date(get_subscription(name).current_invoice_start, add_months(start, 2))
+			self.assert_date(get_subscription(name).next_billing_period_start, add_months(start, 2))
 
 	# ---- review round: core's cancellation arrears invoice stays standalone inside a run
-	def test_cancel_at_period_end_arrears_is_standalone(self):
-		# pinned (see test 5): b.current_invoice_end must equal today - 1, impossible on 03-29..31, 05-31,
+	def test_cancel_at_period_end_without_an_end_date_follows_core(self):
+		"""ERPNext 17 advances the period before it looks at cancel_at_period_end, and so compares the run date
+		with the *next* period's end: without an end date the subscription is billed and stays Active. ERPNext
+		16 cancels it there. When this fails, ERPNext has changed that: expect a cancellation, and its arrears
+		invoice on its own rather than on the sink."""
+		# pinned (see test 5): b.next_billing_period_end must equal today - 1, impossible on 03-29..31, 05-31,
 		# 07-31, 10-31, 12-31
 		start, today = "2026-01-10", "2026-02-10"
+		kwargs = {
+			"identifier": "b",
+			"start_date": start,
+			"generate_invoice_at": "Postpaid (bill at period end)",
+			"cancel_at_period_end": 1,
+		}
+		consolidated, stock = self.make_sub(**kwargs), self.make_sub(party=CUSTOMER_2, **kwargs)
+		self.assert_date(consolidated.next_billing_period_end, add_days(today, -1))
+		with frozen_today(today):
+			results = run_consolidated_billing(today, party=CUSTOMER)
+			stock.process(posting_date=today)
+
+		self.assertEqual([r["errors"] for r in results], [None])
+		for sub, customer in ((consolidated, CUSTOMER), (stock, CUSTOMER_2)):
+			invoices = [get_invoice(row.name) for row in invoices_for(customer)]
+			self.assertEqual(len(invoices), 1)
+			self.assert_date(invoices[0].from_date, start)
+			self.assert_date(invoices[0].to_date, add_days(today, -1))
+			sub.reload()
+			self.assertNotEqual(sub.status, "Cancelled")
+			self.assert_date(sub.next_billing_period_start, today)
+
+	def test_cancel_at_end_date_arrears_is_standalone(self):
+		"""Billing the final period with cancel_at_period_end on cancels the subscription inside the run. Core's
+		windowed arrears invoice stays on its own: on the sink its lines would be refused as duplicates
+		(allow_multiple_items = 0)."""
 		frappe.db.set_single_value("Selling Settings", "allow_multiple_items", 0)
-		a = self.make_sub(start_date=today, identifier="a")
 		b = self.make_sub(
 			identifier="b",
-			start_date=start,
-			generate_invoice_at="End of the current subscription period",
+			start_date="2026-01-10",
+			end_date="2026-03-09",
+			generate_invoice_at="Postpaid (bill at period end)",
 			cancel_at_period_end=1,
 		)
-		self.assert_date(b.current_invoice_end, add_days(today, -1))
-		with frozen_today(today):  # cancel_subscription stamps cancelation_date = nowdate()
-			results = run_consolidated_billing(today, party=CUSTOMER)
-
-		self.assertEqual([r["errors"] for r in results], [None, None])
-		invoices = [get_invoice(row.name) for row in invoices_for(CUSTOMER)]
-		self.assertEqual(len(invoices), 3)
-		for invoice in invoices:
-			self.assertEqual(invoice.docstatus, 1)
-		sink_a = next(i for i in invoices if i.subscription == a.name)
-		self.assertEqual([d.subscription for d in sink_a.items], [a.name])
-		period_b, arrears_b = sorted(
-			(i for i in invoices if i.subscription == b.name), key=lambda i: as_date(i.from_date)
+		# the final period is next; the insert judged the status by the real today, which is past the end date
+		b.db_set(
+			{
+				"next_billing_period_start": "2026-02-10",
+				"next_billing_period_end": "2026-03-09",
+				"status": "Active",
+			}
 		)
-		self.assert_date(period_b.from_date, start)
-		self.assert_date(period_b.to_date, add_days(today, -1))
-		self.assertEqual([d.subscription for d in period_b.items], [b.name])
+		with frozen_today("2026-03-10"):
+			results = run_consolidated_billing("2026-03-10", party=CUSTOMER)
+
+		self.assertEqual([r["errors"] for r in results], [None])
+		invoices = [get_invoice(row.name) for row in invoices_for(CUSTOMER)]
+		self.assertEqual([i.docstatus for i in invoices], [1, 1])
+		for invoice in invoices:
+			self.assertEqual([d.subscription for d in invoice.items], [b.name])
+			self.assert_date(invoice.from_date, "2026-02-10")
+		self.assertEqual(sorted(str(i.to_date) for i in invoices), ["2026-03-09", "2026-03-10"])
 		b.reload()
 		self.assertEqual(b.status, "Cancelled")
-		self.assert_date(b.cancelation_date, today)
-		self.assert_date(arrears_b.from_date, b.current_invoice_start)  # the arrears window core passes
-		self.assert_date(arrears_b.to_date, today)
-		self.assertEqual([d.subscription for d in arrears_b.items], [b.name])
-		a.reload()
-		self.assert_date(a.current_invoice_start, add_months(today, 1))
-
-		# stock parity: the same sub for a non-consolidating customer yields the same two invoices
-		b2 = self.make_sub(
-			party=CUSTOMER_2,
-			identifier="b",
-			start_date=start,
-			generate_invoice_at="End of the current subscription period",
-			cancel_at_period_end=1,
-		)
-		with frozen_today(today):
-			b2.process(posting_date=today)
-		stock = [get_invoice(row.name) for row in invoices_for(CUSTOMER_2)]
-		self.assertEqual(
-			sorted((as_date(i.from_date), as_date(i.to_date), as_date(i.posting_date)) for i in stock),
-			sorted(
-				(as_date(i.from_date), as_date(i.to_date), as_date(i.posting_date))
-				for i in (period_b, arrears_b)
-			),
-		)
-		b2.reload()
-		self.assertEqual(b2.status, "Cancelled")
 
 	# ---- review round: an end_date member's final period is billed exactly once
 	def test_end_date_member_billed_once_for_final_period(self):
@@ -1045,7 +1054,7 @@ class TestConsolidation(IntegrationTestCase):
 			run_consolidated_billing(b_start, party=CUSTOMER)  # B's first period alone; A is not due yet
 		self.assertEqual(len(invoices_for(CUSTOMER)), 1)
 		b.reload()
-		self.assert_date(b.current_invoice_start, today)
+		self.assert_date(b.next_billing_period_start, today)
 
 		frappe.local.consolidated_billing = None
 		with frozen_today(today):
@@ -1069,7 +1078,7 @@ class TestConsolidation(IntegrationTestCase):
 		)
 		self.assertEqual(len(lines), 1)
 		b.reload()
-		self.assert_date(b.current_invoice_start, today)  # final period: not advanced, as stock
+		self.assert_date(b.next_billing_period_start, today)  # final period: not advanced, as stock
 		self.assertNotEqual(b.status, "Cancelled")
 
 	# ---- review round: a fixed additional discount is carried once per member
@@ -1122,7 +1131,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(invoice.grand_total, 900)
 		self.assertIsNone(invoice.taxes_and_charges or None)
 		b.reload()
-		self.assert_date(b.current_invoice_start, self.today)  # untouched, waits for the next run
+		self.assert_date(b.next_billing_period_start, self.today)  # untouched, waits for the next run
 
 		# the next run bills B under its new key: its own taxed invoice
 		frappe.local.consolidated_billing = None
@@ -1163,7 +1172,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(error_log_count(scan_title), before_scan + 1)
 		self.assertEqual(error_log_count(GROUP_FAILURE_TITLE), before_group)
 		x.reload()
-		self.assert_date(x.current_invoice_start, self.today)  # untouched
+		self.assert_date(x.next_billing_period_start, self.today)  # untouched
 
 		# the scheduler path with fresh subs (X, Y above stay: X keeps failing the scan, Y is not due any more):
 		# X2's own process() raises (logged by process_all), Y2 is billed through the runner
@@ -1185,10 +1194,10 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(error_log_count(scan_title), before_scan + 2)  # X, on both scans
 		self.assertEqual(runner_module._run_ctx().done, {(COMPANY, "Customer", CUSTOMER, self.today): "ok"})
 		y2.reload()
-		self.assertGreater(as_date(y2.current_invoice_start), as_date(self.today))
+		self.assertGreater(as_date(y2.next_billing_period_start), as_date(self.today))
 		for sub in (x, x2):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, self.today)
+			self.assert_date(sub.next_billing_period_start, self.today)
 			self.assertEqual(frappe.get_all("Sales Invoice Item", {"subscription": sub.name}), [])
 
 	# ---- review round R2-04: one submitted Process Subscription is one run (memo cleared per document)
@@ -1221,7 +1230,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assert_date(invoices[1].from_date, add_months(start, 1))
 		for sub in (a, b):
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, add_months(start, 2))
+			self.assert_date(sub.next_billing_period_start, add_months(start, 2))
 
 	def test_process_subscription_resubmit_retries_failed_group(self):
 		a = self.make_sub(identifier="a")
@@ -1261,7 +1270,7 @@ class TestConsolidation(IntegrationTestCase):
 		self.assertEqual(invoices_for(CUSTOMER), [])
 		for sub in subs:
 			sub.reload()
-			self.assert_date(sub.current_invoice_start, future)
+			self.assert_date(sub.next_billing_period_start, future)
 
 	# ---- review round R3-04: the documented stock-path deviation of the line fallback
 	def test_stock_days_before_final_period_billed_once(self):
@@ -1276,15 +1285,15 @@ class TestConsolidation(IntegrationTestCase):
 				party=CUSTOMER_2,
 				start_date=start,
 				end_date=end,
-				generate_invoice_at="Days before the current subscription period",
+				generate_invoice_at="Bill N days before period start",
 				number_of_days=10,
 				generate_new_invoices_past_due_date=1,
 				submit_invoice=1,
 				days_until_due=15,
 			)  # no in_import: after_insert's catch-up bills P1 (trigger 02-28) and advances to P2
 		self.assertEqual(len(invoices_for(CUSTOMER_2)), 1)
-		self.assert_date(sub.current_invoice_start, p2_start)
-		self.assert_date(sub.current_invoice_end, end)
+		self.assert_date(sub.next_billing_period_start, p2_start)
+		self.assert_date(sub.next_billing_period_end, end)
 
 		with frozen_today(today):  # P2's trigger (03-31) has passed: the final period is billed once
 			sub.process(posting_date=today)
@@ -1304,6 +1313,6 @@ class TestConsolidation(IntegrationTestCase):
 				sub.process(posting_date=add_days(today, day))
 		self.assertEqual(len(invoices_for(CUSTOMER_2)), 2)
 		sub.reload()
-		self.assert_date(sub.current_invoice_start, p2_start)  # final period: never advanced, as stock
+		self.assert_date(sub.next_billing_period_start, p2_start)  # final period: never advanced, as stock
 		self.assertNotEqual(sub.status, "Cancelled")
 		self.assertIsNone(frappe.local.consolidated_billing)

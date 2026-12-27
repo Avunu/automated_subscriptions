@@ -49,7 +49,7 @@ PLAN_31 = "_Test AS Plan 31"
 PLAN_62 = "_Test AS Plan 62"
 PLAN_93 = "_Test AS Plan 93"
 PLAN_10 = "_Test AS Plan 10"
-BEGINNING = "Beginning of the current subscription period"
+BEGINNING = "Prepaid (bill at period start)"
 JAN_1 = "2018-01-01"
 
 
