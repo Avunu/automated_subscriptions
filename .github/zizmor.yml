@@ -11,6 +11,7 @@ rules:
         "*": hash-pin
         # workflow-lint.release-tag-workflows. Steps and composite actions stay hash-pinned.
         "Avunu/site-docs/.github/workflows/check-docs.yml": ref-pin
+        "Avunu/frappe-nix/.github/workflows/app-autofix.yml": ref-pin
         "Avunu/frappe-nix/.github/workflows/app-deps.yml": ref-pin
         "Avunu/frappe-nix/.github/workflows/app-lint.yml": ref-pin
         "Avunu/frappe-nix/.github/workflows/app-marketplace.yml": ref-pin
