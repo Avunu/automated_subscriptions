@@ -152,7 +152,7 @@ The full list, and the messages the app raises, are in [docs/troubleshooting.md]
 
 - Documentation: [docs.avunu.net/automated-subscriptions/](https://docs.avunu.net/automated-subscriptions/)
 - Bug reports and questions: [GitHub issues](https://github.com/Avunu/automated_subscriptions/issues)
-- E-mail: <mail@avu.nu>
+- E-mail: <mail@avunu.net>
 
 <!-- frappe-nix:end support -->
 
