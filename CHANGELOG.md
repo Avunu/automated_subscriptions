@@ -1,5 +1,15 @@
 # Changelog
 
+## [16.1.2](https://github.com/Avunu/automated_subscriptions/compare/v16.1.1...v16.1.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([d267d75](https://github.com/Avunu/automated_subscriptions/commit/d267d75bf16883ac92b30a14ae586cb1991ec51b))
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml from 0.6.0 to 0.7.0 in the actions group ([#126](https://github.com/Avunu/automated_subscriptions/issues/126)) ([d267d75](https://github.com/Avunu/automated_subscriptions/commit/d267d75bf16883ac92b30a14ae586cb1991ec51b))
+* **deps:** bump https://github.com/agritheory/test_utils ([6ef440b](https://github.com/Avunu/automated_subscriptions/commit/6ef440bc5848c54f81d51b543d0bcd98e4e09fab))
+* **deps:** bump https://github.com/agritheory/test_utils from v1.31.1 to 1.31.2 in the test-utils group ([#127](https://github.com/Avunu/automated_subscriptions/issues/127)) ([6ef440b](https://github.com/Avunu/automated_subscriptions/commit/6ef440bc5848c54f81d51b543d0bcd98e4e09fab))
+
 ## [16.1.1](https://github.com/Avunu/automated_subscriptions/compare/v16.1.0...v16.1.1) (2026-12-27)
 
 
