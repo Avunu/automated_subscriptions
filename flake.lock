@@ -691,11 +691,11 @@
     "standards-profile": {
       "flake": false,
       "locked": {
-        "lastModified": 1798272419,
-        "narHash": "sha256-cwutbJx23duSjhfWAuQMAOmWWZb77d0wNKWzgasjI2k=",
+        "lastModified": 1798735364,
+        "narHash": "sha256-lO82jaGlNubfRe1W143zSchetGezGU7ZyYWRVeo3KPU=",
         "owner": "Avunu",
         "repo": "frappe-standards-profile",
-        "rev": "31ce09c8a756d94e6160b87f201ccd122d62be28",
+        "rev": "3c62b2bdb6ced272b81c257180e8fe620a2e0b5a",
         "type": "github"
       },
       "original": {

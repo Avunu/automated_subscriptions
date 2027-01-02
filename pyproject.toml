@@ -1,6 +1,6 @@
 [project]
 name = "automated_subscriptions"
-authors = [{ name = "Avunu LLC", email = "mail@avu.nu" }]
+authors = [{ name = "Avunu LLC", email = "mail@avunu.net" }]
 description = "Subscription auto-billing for ERPNext: payment requests, anchors and proration"
 requires-python = ">=3.14"
 readme = "README.md"
